@@ -1,0 +1,8 @@
+project_id = "pet-saude-estoque"
+
+[functions.alert-dispatch]
+# Authentication is enforced inside the function: admin JWT or dedicated cron secret.
+verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = false
