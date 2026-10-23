@@ -3,3 +3,10 @@ dist/
 .env
 .env.*
 !.env.example
+
+tests/.dialog-runtime-*/
+
+supabase/.temp/
+
+
+/docs
