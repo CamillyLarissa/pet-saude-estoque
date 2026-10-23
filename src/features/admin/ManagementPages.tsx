@@ -224,6 +224,9 @@ export function ReplenishmentsPage({
     </div>
   );
 }
+// Keep invitations hidden until email delivery is enabled.
+const USER_INVITES_ENABLED = false;
+
 export function UsersPage({ profile }: { profile: Profile }) {
   const { notify, confirmAction } = useActionDialog();
   const [users, setUsers] = useState<Profile[]>([]),
@@ -263,6 +266,7 @@ export function UsersPage({ profile }: { profile: Profile }) {
     <div className="feature-stack">
       <section className="panel">
         <AccountSecurity />
+        {USER_INVITES_ENABLED && (<>
         <h2>Convidar profissional</h2>
         <p className="muted">
           O convite usa Supabase Auth. O perfil inicia inativo. O envio depende de SMTP e URL de
@@ -306,6 +310,7 @@ export function UsersPage({ profile }: { profile: Profile }) {
             Convidar profissional
           </button>
         </form>
+        </>)}
       </section>
       <section className="panel">
         <h2>Perfis e permissões</h2>
