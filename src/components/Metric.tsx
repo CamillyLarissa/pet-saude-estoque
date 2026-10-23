@@ -16,10 +16,10 @@ export function Metric({
   loading?: boolean;
 }) {
   return (
-    <article className="metric" aria-busy={loading}>
+    <article className={`metric ${tone}`} aria-busy={loading}>
       <div className="metric-label">
-        {title}
-        <span className={'metric-icon ' + tone} aria-hidden="true">
+        <span>{title}</span>
+        <span className={`metric-icon ${tone}`} aria-hidden="true">
           {icon}
         </span>
       </div>

@@ -292,7 +292,7 @@ test('backward-compatible RPC keeps request idempotency for existing callers',as
 
 test('replenishment links operational alerts and resolves overdue pendency after action',async()=>{
  const id=await item();const alert=(await db.query('select id from public.notificacoes where insumo_id=$1',[id])).rows[0].id;
- const req=(await db.query("select public.criar_reposicao($1,5,'Solicitar reposição ao responsável',$2,$3,$4) id",[id,await sqlDate(-1),admin,alert])).rows[0].id;
+ const req=(await db.query("select public.criar_reposicao($1,5,'Solicitar reposição ao responsável',$2,$3,$4) id",[id,await sqlDate(0),admin,alert])).rows[0].id;
  assert.equal((await db.query("select estado from public.notificacoes where reposicao_id=$1",[req])).rows[0].estado,'aberto');
  await db.query("select public.atualizar_reposicao($1,'resolvida','Material recebido e conferido')",[req]);
  assert.equal((await db.query("select estado from public.notificacoes where reposicao_id=$1",[req])).rows[0].estado,'resolvido');
@@ -305,4 +305,14 @@ test('a claimed delivery rechecks revocation immediately before sending',async()
  await db.exec("select public.autorizar_destinatario('late-revoke@example.invalid',true,false,false);set role service_role");
  const allowed=(await db.query('select public.validar_reserva_email($1,$2) allowed',[id,job.lease_token])).rows[0].allowed;assert.equal(allowed,false);
  await db.exec('reset role');assert.equal((await db.query('select estado from public.email_fila where id=$1',[id])).rows[0].estado,'cancelado');
+});
+
+
+test('new replenishments reject past deadlines and accept today or later', async () => {
+ const id = await item();
+ const create = (date) => db.query("select public.criar_reposicao($1,2,'Solicitar material ao estoque',$2,null,null) id", [id,date]);
+ await assert.rejects(create(await sqlDate(-1)), /hoje ou uma data futura/);
+ await assert.rejects(create(null), /hoje ou uma data futura/);
+ assert.ok((await create(await sqlDate(0))).rows[0].id);
+ assert.ok((await create(await sqlDate(1))).rows[0].id);
 });

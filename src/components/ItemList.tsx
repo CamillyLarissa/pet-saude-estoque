@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { SquarePen, Ban } from 'lucide-react';
 import type { Item } from '../domain/types';
 import { getStockStatus } from '../domain/stock';
 
@@ -54,15 +54,21 @@ export function ItemList({
               </td>
               {canEdit && (
                 <td role="cell" className="table-actions" data-label="Ações">
-                  <button aria-label={'Editar ' + i.nome} onClick={() => onEdit(i)}>
-                    Editar
+                  <button
+                    className="icon-button"
+                    aria-label={'Editar ' + i.nome}
+                    title={'Editar ' + i.nome}
+                    onClick={() => onEdit(i)}
+                  >
+                    <SquarePen size={18} aria-hidden="true" />
                   </button>
                   <button
-                    className="danger-button"
+                    className="icon-button danger-button"
                     aria-label={'Desativar ' + i.nome}
+                    title={'Desativar ' + i.nome}
                     onClick={() => onRemove(i)}
                   >
-                    <Trash2 size={18} aria-hidden="true" /> Desativar
+                    <Ban size={18} aria-hidden="true" />
                   </button>
                 </td>
               )}

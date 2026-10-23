@@ -1,4 +1,5 @@
 import conectaSaudeLogo from './assets/logo.png';
+import { SearchableSelect } from './components/SearchableSelect';
 import { CatalogDatalists, CatalogSettings } from './features/admin/CatalogSettings';
 import { AccountSecurity } from './features/admin/AccountSecurity';
 import { OperationsPage } from './features/operations/OperationsPage';
@@ -20,6 +21,8 @@ import {
   CheckCircle2,
   ChevronRight,
   HelpCircle,
+  History,
+  MoreHorizontal,
   RefreshCw,
   UserRound,
   ClipboardList,
@@ -27,12 +30,13 @@ import {
   LogOut,
   Menu,
   Package,
+  PackagePlus,
   Plus,
   Search,
   ShieldCheck,
   TriangleAlert,
-  Users,
   X,
+  Home,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Item, ItemInput, Lot, Movement, Profile } from './domain/types';
@@ -55,13 +59,12 @@ type Page =
   | 'Configurações'
   | 'Reposições';
 const MENU: [Page, typeof LayoutDashboard][] = [
-  ['Início', LayoutDashboard],
+  ['Início', Home],
   ['Insumos', Package],
   ['Movimentações', ArrowDownLeft],
   ['Lotes e validades', Archive],
   ['Relatórios', ClipboardList],
-  ['Usuários', Users],
-  ['Reposições', ClipboardList],
+  ['Reposições', PackagePlus],
   ['Configurações', Settings],
 ];
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -109,7 +112,9 @@ function App() {
   const [saving, setSaving] = useState(false);
   const [listPage, setListPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
-  const [replenishmentSeed,setReplenishmentSeed]=useState<{item:string;alert:string}|undefined>();
+  const [replenishmentSeed, setReplenishmentSeed] = useState<
+    { item: string; alert: string } | undefined
+  >();
   // Referências para navegação por teclado e restauração de foco.
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -290,7 +295,26 @@ function App() {
   const critical = active.filter((i) => getStockStatus(i) === 'Crítico').length;
   const empty = active.filter((i) => getStockStatus(i) === 'Zerado').length;
   const normal = active.filter((i) => getStockStatus(i) === 'Normal').length;
-  const monthData = summary ? summary.series.map(m=>({name:new Date(m.mes+'T12:00:00').toLocaleDateString('pt-BR',{month:'short'}),entradas:m.entradas,saidas:m.saidas})) : Array.from({length:6},(_,index)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+index);const records=movements.filter(m=>{const date=new Date(m.criado_em);return date.getFullYear()===d.getFullYear()&&date.getMonth()===d.getMonth()});return {name:d.toLocaleDateString('pt-BR',{month:'short'}),entradas:records.filter(m=>m.tipo==='entrada').length,saidas:records.filter(m=>m.tipo==='saida').length}});
+  const monthData = summary
+    ? summary.series.map((m) => ({
+        name: new Date(m.mes + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }),
+        entradas: m.entradas,
+        saidas: m.saidas,
+      }))
+    : Array.from({ length: 6 }, (_, index) => {
+        const d = new Date();
+        d.setDate(1);
+        d.setMonth(d.getMonth() - 5 + index);
+        const records = movements.filter((m) => {
+          const date = new Date(m.criado_em);
+          return date.getFullYear() === d.getFullYear() && date.getMonth() === d.getMonth();
+        });
+        return {
+          name: d.toLocaleDateString('pt-BR', { month: 'short' }),
+          entradas: records.filter((m) => m.tipo === 'entrada').length,
+          saidas: records.filter((m) => m.tipo === 'saida').length,
+        };
+      });
   // Abertura de formulários e operações iniciadas pelo usuário.
   const openItem = (i?: Item) => {
     setEdit(i || null);
@@ -346,7 +370,7 @@ function App() {
         edit &&
         !(await confirmAction({
           title: 'Tem certeza que deseja salvar as alterações?',
-          description: `O cadastro de “${edit.nome}” será atualizado para “${nome.trim()}”, na categoria ${categoria.trim()}, com estoque mínimo ${minimumUnknown?'não definido':`de ${minimo} ${unidade}` }. O saldo atual não será alterado.`,
+          description: `O cadastro de “${edit.nome}” será atualizado para “${nome.trim()}”, na categoria ${categoria.trim()}, com estoque mínimo ${minimumUnknown ? 'não definido' : `de ${minimo} ${unidade}`}. O saldo atual não será alterado.`,
           confirmLabel: 'Sim, salvar alterações',
         }))
       )
@@ -490,10 +514,10 @@ function App() {
     Movimentações: 'Acompanhe o recebimento e a retirada dos materiais da unidade.',
     'Lotes e validades': 'Confira a validade na embalagem antes de utilizar os materiais.',
     Relatórios: 'Consulte o resumo dos registros disponíveis no sistema.',
-    Usuários: 'Gerencie o acesso da equipe.',
+    Usuários: 'Sua conta, segurança e atividades recentes.',
     Notificações: 'Alertas, providências e histórico de resolução.',
     'Demonstração de alertas': 'Simule alarmes sem modificar o estoque operacional.',
-    Configurações: 'Parâmetros e destinatários autorizados.',
+    Configurações: 'Organize as listas da UBS e defina quando os alarmes devem aparecer.',
     Reposições: 'Acompanhe materiais para reposição e as providências da equipe.',
   };
   // Estados de configuração e acesso anteriores à interface principal.
@@ -584,7 +608,6 @@ function App() {
         >
           <X size={24} aria-hidden="true" />
         </button>
-        <div className="nav-caption">NAVEGAÇÃO PRINCIPAL</div>
         {MENU.filter(
           ([name]) =>
             profile.papel === 'admin' ||
@@ -595,15 +618,17 @@ function App() {
             onClick={() => navigate(name)}
             aria-current={page === name ? 'page' : undefined}
             className={'nav ' + (page === name ? 'selected' : '')}
+            title={name}
+            aria-label={name}
           >
-            <Icon size={21} aria-hidden="true" />
-            {name}
+            <Icon size={22} aria-hidden="true" />
+            <span className="nav-label">{name}</span>
           </button>
         ))}
         <div className="sidebar-foot">
-          <button type="button" className="sidebar-signout" onClick={() => void signOut()}>
+          <button type="button" className="sidebar-signout" title="Sair da conta" aria-label="Sair da conta" onClick={() => void signOut()}>
             <LogOut size={20} aria-hidden="true" />
-            <span>Sair da conta</span>
+            <span className="nav-label">Sair da conta</span>
           </button>
         </div>
       </aside>
@@ -615,7 +640,10 @@ function App() {
             aria-label="Abrir menu principal"
             aria-expanded={menu}
             aria-controls="main-menu"
-            onClick={() => setMenu(!menu)}
+            onClick={(event) => {
+              menuButtonRef.current = event.currentTarget;
+              setMenu(!menu);
+            }}
           >
             <Menu />
             <span>Menu</span>
@@ -648,6 +676,16 @@ function App() {
           </form>
           <button
             type="button"
+            className="header-refresh icon-button"
+            disabled={loading}
+            onClick={() => void refresh(true)}
+            aria-label={loading ? 'Atualizando dados' : 'Atualizar dados'}
+            title="Atualizar dados"
+          >
+            <RefreshCw size={20} className={loading ? 'spin' : ''} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             className="notification-bell"
             aria-label={`Notificações: ${alerts.filter((a) => a.estado !== 'resolvido').length} alertas ativos`}
             onClick={() => navigate('Notificações')}
@@ -657,25 +695,27 @@ function App() {
               <span>{alerts.filter((a) => a.estado !== 'resolvido').length}</span>
             )}
           </button>
-          <span
-            className="header-user"
-            role="group"
-            aria-label={'Usuário conectado: ' + (profile.nome || 'Usuário')}
-          >
-            <span className="user-avatar" aria-hidden="true">
-              <UserRound size={23} />
-            </span>
-            <span className="user-details">
-              <strong>{profile.nome || 'Usuário'}</strong>
-              <small>
-                {profile.papel === 'admin'
-                  ? 'Administrador'
-                  : profile.papel === 'estoquista'
-                    ? 'Responsável pelo estoque'
-                    : 'Profissional de saúde'}
-              </small>
-            </span>
-          </span>
+            <button
+              type="button"
+              className="header-user"
+              onClick={() => navigate('Usuários')}
+              aria-label={'Usuário conectado: ' + (profile.nome || 'Usuário')}
+              title="Minha conta"
+            >
+              <span className="user-avatar" aria-hidden="true">
+                <UserRound size={20} />
+              </span>
+              <span className="user-details">
+                <strong>{profile.nome || 'Usuário'}</strong>
+                <small>
+                  {profile.papel === 'admin'
+                    ? 'Administrador'
+                    : profile.papel === 'estoquista'
+                      ? 'Responsável pelo estoque'
+                      : 'Profissional de saúde'}
+                </small>
+              </span>
+            </button>
         </header>
         <div className="content" aria-busy={loading}>
           <div className="heading">
@@ -699,10 +739,7 @@ function App() {
                   <Plus size={19} aria-hidden="true" /> Registrar movimentação
                 </button>
               )}
-              <button className="text-button" disabled={loading} onClick={() => void refresh(true)}>
-                <RefreshCw size={18} className={loading ? 'spin' : ''} aria-hidden="true" />
-                {loading ? 'Atualizando…' : 'Atualizar dados'}
-              </button>
+
             </div>
           </div>
           {loading && (
@@ -724,7 +761,10 @@ function App() {
                     : 'central'
               }
               onChange={reloadAlerts}
-              onRequest={(item,alert)=>{setReplenishmentSeed({item,alert});navigate('Reposições')}}
+              onRequest={(item, alert) => {
+                setReplenishmentSeed({ item, alert });
+                navigate('Reposições');
+              }}
             />
           )}
           {page === 'Início' && (
@@ -733,23 +773,24 @@ function App() {
                 <Metric
                   loading={loading}
                   icon={<Boxes />}
-                  title="Materiais cadastrados"
+                  title="Total de materiais"
                   value={active.length}
-                  note="Insumos ativos na unidade"
+                  note="Itens ativos"
                 />
                 <Metric
                   loading={loading}
                   icon={<CheckCircle2 />}
                   title="Estoque normal"
                   value={normal}
-                  note="Acima da quantidade mínima"
+                  note="Acima do mínimo"
+                  tone="green"
                 />
                 <Metric
                   loading={loading}
                   icon={<TriangleAlert />}
                   title="Estoque baixo"
                   value={critical}
-                  note="Precisam de reposição"
+                  note="Abaixo do mínimo"
                   tone="orange"
                 />
                 <Metric
@@ -757,49 +798,10 @@ function App() {
                   icon={<Package />}
                   title="Sem estoque"
                   value={empty}
-                  note="Materiais com saldo zero"
+                  note="Saldo zerado"
                   tone="red"
                 />
               </section>
-              {summary && (
-                <details className="panel consumption-summary">
-                  <summary>
-                    Consumo médio e cobertura · janela de {summary.janela_dias} dias
-                  </summary>
-                  <p className="muted">
-                    Somente saídas para consumo; cobertura não é estimada quando não há consumo
-                    registrado.
-                  </p>
-                  {summary.consumo.map((i) => (
-                    <div className="recipient-row" key={i.id}>
-                      <span>{i.nome}</span>
-                      <span>
-                        {i.media_diaria} {i.unidade}/dia · cobertura{' '}
-                        {i.cobertura_dias === null ? 'não estimada' : i.cobertura_dias + ' dias'}
-                      </span>
-                    </div>
-                  ))}
-                </details>
-              )}
-              {alerts.some((a) => a.estado !== 'resolvido') && (
-                <section className="panel dashboard-notifications">
-                  <div className="panel-title">
-                    <h2>Alarmes ativos</h2>
-                    <button className="secondary" onClick={() => navigate('Notificações')}>
-                      Abrir central
-                    </button>
-                  </div>
-                  {alerts
-                    .filter((a) => a.estado !== 'resolvido')
-                    .slice(0, 4)
-                    .map((a) => (
-                      <div key={a.id} className={'notification-summary ' + a.severidade}>
-                        <strong>{a.titulo}</strong>
-                        <span>{a.descricao}</span>
-                      </div>
-                    ))}
-                </section>
-              )}
               <section className="quick-actions" aria-labelledby="quick-title">
                 <h2 id="quick-title">O que você precisa fazer?</h2>
                 <p className="muted">Escolha uma ação para começar.</p>
@@ -868,7 +870,9 @@ function App() {
                     <span>Saídas</span>
                   </div>
                   <p className="help-text">
-                    {summary ? 'Número de movimentações no banco, sem o limite do histórico recente.' : 'Histórico recente: até 300 registros.'}
+                    {summary
+                      ? 'Número de movimentações no banco, sem o limite do histórico recente.'
+                      : 'Histórico recente: até 300 registros.'}
                   </p>
                   {movements.length === 0 ? (
                     <div className="empty">
@@ -920,53 +924,77 @@ function App() {
                     </div>
                   )}
                 </div>
-                <div className="panel">
-                  <h2>Alertas de estoque</h2>
-                  <p className="muted">Itens que precisam de atenção</p>
-                  <button
-                    className="alert-line danger"
-                    onClick={() => {
-                      setSearch('');
-                      setFilter('Zerado');
-                      setListPage(1);
-                      navigate('Insumos');
-                    }}
-                  >
-                    <Package size={21} aria-hidden="true" />
-                    <b>{empty} sem estoque</b>
-                    <span>Ver materiais para repor →</span>
-                  </button>
-                  <button
-                    className="alert-line warning"
-                    onClick={() => {
-                      setSearch('');
-                      setFilter('Crítico');
-                      setListPage(1);
-                      navigate('Insumos');
-                    }}
-                  >
-                    <TriangleAlert size={21} aria-hidden="true" />
-                    <b>{critical} com estoque baixo</b>
-                    <span>Consultar quantidades →</span>
-                  </button>
-                  <button
-                    className="alert-line expiry"
-                    onClick={() => navigate('Lotes e validades')}
-                  >
-                    <Archive size={21} aria-hidden="true" />{' '}
-                    <b>
-                      {
-                        lots.filter(
-                          (l) =>
-                            l.validade &&
-                            l.validade < new Date().toLocaleDateString('sv-SE') &&
-                            l.saldo > 0,
-                        ).length
-                      }{' '}
-                      lotes vencidos
-                    </b>
-                    <span>Conferir validades · Não utilizar vencidos →</span>
-                  </button>
+                <div className="panel alerts-summary-panel">
+                  <div className="panel-title">
+                    <div>
+                      <h2>Alertas de estoque</h2>
+                      <p className="muted">Prioridades de atenção e validades</p>
+                    </div>
+                  </div>
+                  <div className="alerts-list">
+                    <button
+                      className="alert-line danger"
+                      onClick={() => {
+                        setSearch('');
+                        setFilter('Zerado');
+                        setListPage(1);
+                        navigate('Insumos');
+                      }}
+                    >
+                      <Package size={20} aria-hidden="true" />
+                      <div className="alert-line-body">
+                        <div className="alert-line-heading">
+                          <b>{empty} sem estoque</b>
+                          <span className="alert-badge danger">Ação imediata</span>
+                        </div>
+                        <span className="alert-line-desc">Ver materiais zerados para solicitar reposição</span>
+                      </div>
+                      <span className="alert-line-arrow" aria-hidden="true">→</span>
+                    </button>
+                    <button
+                      className="alert-line warning"
+                      onClick={() => {
+                        setSearch('');
+                        setFilter('Crítico');
+                        setListPage(1);
+                        navigate('Insumos');
+                      }}
+                    >
+                      <TriangleAlert size={20} aria-hidden="true" />
+                      <div className="alert-line-body">
+                        <div className="alert-line-heading">
+                          <b>{critical} com estoque baixo</b>
+                          <span className="alert-badge warning">Atenção</span>
+                        </div>
+                        <span className="alert-line-desc">Consultar quantidades abaixo do estoque mínimo</span>
+                      </div>
+                      <span className="alert-line-arrow" aria-hidden="true">→</span>
+                    </button>
+                    <button
+                      className="alert-line expiry"
+                      onClick={() => navigate('Lotes e validades')}
+                    >
+                      <Archive size={20} aria-hidden="true" />
+                      <div className="alert-line-body">
+                        <div className="alert-line-heading">
+                          <b>
+                            {
+                              lots.filter(
+                                (l) =>
+                                  l.validade &&
+                                  l.validade < new Date().toLocaleDateString('sv-SE') &&
+                                  l.saldo > 0,
+                              ).length
+                            }{' '}
+                            lotes vencidos
+                          </b>
+                          <span className="alert-badge expiry">Validade</span>
+                        </div>
+                        <span className="alert-line-desc">Conferir validades · Não utilizar itens vencidos</span>
+                      </div>
+                      <span className="alert-line-arrow" aria-hidden="true">→</span>
+                    </button>
+                  </div>
                 </div>
               </section>
               <section className="panel">
@@ -980,7 +1008,9 @@ function App() {
                   </button>
                 </div>
                 <ItemList
-                  rows={active.filter((i) => ['Zerado','Crítico'].includes(getStockStatus(i))).slice(0, 6)}
+                  rows={active
+                    .filter((i) => ['Zerado', 'Crítico'].includes(getStockStatus(i)))
+                    .slice(0, 6)}
                   onEdit={openItem}
                   onRemove={remove}
                   canEdit={Boolean(canEdit)}
@@ -1004,7 +1034,7 @@ function App() {
               <div className="toolbar">
                 <label className="filter-label">
                   Situação do estoque
-                  <select
+                  <SearchableSelect
                     value={filter}
                     onChange={(e) => {
                       setFilter(e.target.value);
@@ -1014,8 +1044,9 @@ function App() {
                     <option value="Todos">Todas as situações</option>
                     <option value="Normal">Estoque normal</option>
                     <option value="Crítico">Estoque baixo</option>
-                    <option value="Zerado">Sem estoque</option><option value="Sem mínimo">Mínimo não definido</option>
-                  </select>
+                    <option value="Zerado">Sem estoque</option>
+                    <option value="Sem mínimo">Mínimo não definido</option>
+                  </SearchableSelect>
                 </label>
               </div>
               <div className="list-summary" role="status">
@@ -1115,11 +1146,23 @@ function App() {
             </section>
           )}
           {page === 'Lotes e validades' && (
-            <OperationsPage items={items} lots={lots} canEdit={canEdit} onChange={refresh} initialType={tipo} />
+            <OperationsPage
+              items={items}
+              lots={lots}
+              canEdit={canEdit}
+              onChange={refresh}
+              initialType={tipo}
+            />
           )}
           {page === 'Relatórios' && <ReportsPage items={items} />}
           {page === 'Reposições' && (
-            <ReplenishmentsPage items={items} canEdit={canEdit} onChange={refresh} seed={replenishmentSeed}/>
+            <ReplenishmentsPage
+              items={items}
+              canEdit={canEdit}
+              onChange={refresh}
+              seed={replenishmentSeed}
+              onSeedConsumed={() => setReplenishmentSeed(undefined)}
+            />
           )}
           {page === 'Usuários' && <UsersPage profile={profile} />}
         </div>
@@ -1132,34 +1175,58 @@ function App() {
           </div>
         </footer>
       </main>
-      <nav className="bottom-nav" aria-label="Acesso rápido" inert={menu || undefined}>
-        {MENU.slice(0, 3).map(([name, Icon]) => (
-          <button
-            key={name}
-            aria-current={page === name ? 'page' : undefined}
-            className={page === name ? 'active' : ''}
-            onClick={() => navigate(name)}
-          >
-            <Icon size={23} aria-hidden="true" />
-            <span>{name === 'Movimentações' ? 'Histórico' : name}</span>
-          </button>
-        ))}
+      {/* Navegação inferior móvel fixa (4 itens) */}
+      <nav className="bottom-nav" aria-label="Navegação móvel" inert={menu || undefined}>
         <button
+          type="button"
+          aria-current={page === 'Início' ? 'page' : undefined}
+          className={page === 'Início' ? 'active' : ''}
+          onClick={() => navigate('Início')}
+        >
+          <Home size={22} aria-hidden="true" />
+          <span>Início</span>
+        </button>
+        <button
+          type="button"
+          aria-current={page === 'Insumos' ? 'page' : undefined}
+          className={page === 'Insumos' ? 'active' : ''}
+          onClick={() => navigate('Insumos')}
+        >
+          <Package size={22} aria-hidden="true" />
+          <span>Insumos</span>
+        </button>
+        <button
+          type="button"
+          aria-current={page === 'Movimentações' ? 'page' : undefined}
+          className={page === 'Movimentações' ? 'active' : ''}
+          onClick={() => navigate('Movimentações')}
+        >
+          <History size={22} aria-hidden="true" />
+          <span>Histórico</span>
+        </button>
+        <button
+          type="button"
           className={
-            menu || page === 'Lotes e validades' || page === 'Relatórios' || page === 'Usuários'
+            menu ||
+            ['Lotes e validades', 'Relatórios', 'Reposições', 'Configurações', 'Usuários', 'Notificações', 'Demonstração de alertas'].includes(page)
               ? 'active'
               : ''
           }
           aria-expanded={menu}
           aria-controls="main-menu"
-          onClick={() => setMenu(!menu)}
+          onClick={(event) => {
+              menuButtonRef.current = event.currentTarget;
+              setMenu(!menu);
+            }}
         >
-          <Menu size={23} aria-hidden="true" />
-          <span>Mais opções</span>
+          <MoreHorizontal size={22} aria-hidden="true" />
+          <span>Mais</span>
         </button>
       </nav>
+
       {menu && (
         <button
+          type="button"
           className="overlay"
           tabIndex={-1}
           aria-label="Fechar menu"
@@ -1333,7 +1400,7 @@ function App() {
                 </fieldset>
                 <label>
                   2. Qual material?
-                  <select
+                  <SearchableSelect
                     required
                     value={itemId}
                     onChange={(e) => {
@@ -1347,7 +1414,7 @@ function App() {
                         {i.nome} — {i.unidade}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </label>
                 {selectedItem && (
                   <div className="stock-preview">
@@ -1394,12 +1461,18 @@ function App() {
                   <input
                     maxLength={120}
                     list="catalog-setor"
+                    aria-describedby="movement-sector-help"
                     value={setor}
                     onChange={(e) => {
                       setSetor(e.target.value);
                       setPendingId(null);
                     }}
                   />
+                  <span id="movement-sector-help" className="help-text">
+                    Local da UBS que recebe ou utiliza o material, como Sala de curativo. Nas
+                    saídas, identifica o destino do material e permite acompanhar o consumo por
+                    setor.
+                  </span>
                 </label>
                 <label>
                   Observação (opcional)

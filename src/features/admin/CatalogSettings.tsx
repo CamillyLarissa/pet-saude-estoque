@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useState } from 'react';
+import { SearchableSelect } from '../../components/SearchableSelect';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/client';
 import { useActionDialog } from '../../components/ActionDialogProvider';
 type Option = { id: string; tipo: string; valor: string; ativo: boolean; validado: boolean };
@@ -49,9 +50,32 @@ export function CatalogSettings() {
     <section className="panel">
       <h2>Listas de setores, categorias e unidades</h2>
       <p className="muted">
-        Opções transcritas da planilha piloto começam pendentes de validação. Não são criados saldos
-        nem feitas conversões de embalagem.
+        Personalize as opções que a equipe usa ao cadastrar materiais e registrar movimentações.
       </p>
+      <div className="settings-guide">
+        <h3>Para que serve cada lista?</h3>
+        <ul>
+          <li>
+            <strong>Setor:</strong> local da UBS que recebe ou utiliza o material, como Sala de
+            vacina ou Sala de curativo. Ajuda a identificar o destino das saídas e acompanhar o
+            consumo por setor.
+          </li>
+          <li>
+            <strong>Categoria:</strong> agrupa materiais semelhantes, como EPI e Curativo, para
+            facilitar a busca e os relatórios.
+          </li>
+          <li>
+            <strong>Unidade:</strong> indica como contar o material, como caixa, frasco ou unidade.
+            Mantenha a mesma unidade ao registrar entradas e saídas; o sistema não converte
+            embalagens.
+          </li>
+        </ul>
+        <p>
+          Escolha a lista, escreva a nova opção e clique em “Adicionar opção”. Em “Revisar e validar
+          listas”, confirme com a UBS se a opção está correta. Desativar retira a opção das
+          sugestões, preservando os registros existentes.
+        </p>
+      </div>
       <form
         className="report-filters"
         onSubmit={(e) => {
@@ -61,11 +85,11 @@ export function CatalogSettings() {
       >
         <label>
           Lista
-          <select value={type} onChange={(e) => setType(e.target.value)}>
+          <SearchableSelect value={type} onChange={(e) => setType(e.target.value)}>
             <option value="setor">Setor</option>
             <option value="categoria">Categoria</option>
             <option value="unidade">Unidade</option>
-          </select>
+          </SearchableSelect>
         </label>
         <label>
           Nova opção

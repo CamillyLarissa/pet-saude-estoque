@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+import { SearchableSelect } from '../../components/SearchableSelect';
+import { useState } from 'react';
 import type { Item, Movement } from '../../domain/types';
 import { useActionDialog } from '../../components/ActionDialogProvider';
 import { Pagination } from '../../components/Pagination';
@@ -87,14 +88,14 @@ export function ReportsPage({ items }: { items: Item[] }) {
           </label>
           <label>
             Material
-            <select value={item} onChange={(e) => setItem(e.target.value)}>
+            <SearchableSelect value={item} onChange={(e) => setItem(e.target.value)}>
               <option value="">Todos</option>
               {items.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.nome}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
           <label>
             Setor (correspondência exata)

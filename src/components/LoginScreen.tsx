@@ -2,9 +2,7 @@ import conectaSaudeLogo from '../assets/logo.png';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  ArrowDownLeft,
   ArrowRight,
-  Boxes,
   Eye,
   EyeOff,
   HelpCircle,
@@ -34,61 +32,14 @@ export function LoginScreen({
   return (
     <main className="login-page">
       <div className="login-layout">
-        <section className="login-intro" aria-labelledby="login-intro-title">
-          <div className="login-app-brand">
-            <img
-              src={conectaSaudeLogo}
-              alt="Conecta Saúde"
-              width="44"
-              height="44"
-            />
-            <span>Gestão de estoque</span>
-          </div>
-          <div className="login-intro-content">
-            <span className="login-eyebrow">MATERIAIS ORGANIZADOS, EQUIPE CONECTADA</span>
-            <h2 id="login-intro-title">
-              Mais organização.
-              <br />
-              Mais tempo para cuidar.
-            </h2>
-            <p>Acompanhe os materiais da sua unidade em um só lugar, com clareza em cada etapa.</p>
-            <ul className="login-benefits">
-              <li>
-                <span>
-                  <Boxes size={21} aria-hidden="true" />
-                </span>
-                <div>
-                  <strong>Estoque sempre à mão</strong>
-                  <small>Consulte materiais e quantidades disponíveis.</small>
-                </div>
-              </li>
-              <li>
-                <span>
-                  <ArrowDownLeft size={21} aria-hidden="true" />
-                </span>
-                <div>
-                  <strong>Entradas e saídas organizadas</strong>
-                  <small>Registre e acompanhe cada movimentação.</small>
-                </div>
-              </li>
-            </ul>
-          </div>
-          <span className="login-intro-note">
-            <ShieldCheck size={17} aria-hidden="true" /> Um acesso individual para cada
-            profissional.
-          </span>
-        </section>
-
         <section className="login-access" aria-labelledby="login-title">
-          <div className="login-mobile-brand">
-            <img
-              src={conectaSaudeLogo}
-              alt="Conecta Saúde"
-              width="40"
-              height="40"
-            />
-            <span>Gestão de estoque</span>
-          </div>
+          <img
+            className="login-logo"
+            src={conectaSaudeLogo}
+            alt="Conecta Saúde"
+            width="64"
+            height="64"
+          />
           <div className="login-heading">
             <span className="login-eyebrow">BEM-VINDO DE VOLTA</span>
             <h1 id="login-title">Acesse sua conta</h1>
@@ -154,23 +105,11 @@ export function LoginScreen({
           </form>
           <div className="login-help">
             <HelpCircle size={20} aria-hidden="true" />
-            <div>
-              <strong>Precisa de acesso ou esqueceu a senha?</strong>
-              <p>Peça ajuda ao administrador da sua unidade.</p>
-            </div>
+
           </div>
-          <span className="login-restricted">
-            <ShieldCheck size={16} aria-hidden="true" /> Acesso restrito à equipe autorizada
-          </span>
+
         </section>
       </div>
-      <footer className="login-footer">
-        <img
-          src={import.meta.env.BASE_URL + 'pet-logo.png'}
-          alt="PET-Saúde — Informação e Saúde Digital"
-        />
-        <span>Universidade Federal do Piauí</span>
-      </footer>
     </main>
   );
 }

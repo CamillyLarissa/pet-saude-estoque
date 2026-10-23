@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from 'react';
+import { SearchableSelect } from '../../components/SearchableSelect';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Item, Lot } from '../../domain/types';
 import { supabase } from '../../lib/client';
@@ -14,7 +15,7 @@ export function OperationsPage({
   lots: Lot[];
   canEdit: boolean;
   onChange: () => Promise<void>;
-  initialType?: 'entrada'|'saida';
+  initialType?: 'entrada' | 'saida';
 }) {
   const { notify, confirmAction } = useActionDialog();
   const [itemId, setItemId] = useState(''),
@@ -31,7 +32,10 @@ export function OperationsPage({
     [control, setControl] = useState(false),
     [busy, setBusy] = useState(false),
     [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  useEffect(()=>{setType(initialType);setRequestId(crypto.randomUUID())},[initialType]);
+  useEffect(() => {
+    setType(initialType);
+    setRequestId(crypto.randomUUID());
+  }, [initialType]);
   const item = items.find((i) => i.id === itemId);
   const positive = type === 'entrada' || type === 'ajuste_positivo';
   const run = async (action: () => Promise<void>) => {
@@ -81,7 +85,42 @@ export function OperationsPage({
   };
   return (
     <div className="feature-stack">
-      {canEdit && items.some(i=>!i.ativo)&&<section className="panel"><h2>Materiais desativados</h2>{items.filter(i=>!i.ativo).map(i=><div className="recipient-row" key={i.id}><span>{i.nome}</span><button className="secondary" disabled={busy} onClick={()=>void run(async()=>{if(!await confirmAction({title:'Reativar material?',description:`${i.nome} voltará ao cadastro ativo. Será necessário registrar uma nova conferência física do saldo.`,confirmLabel:'Reativar'}))return;const r=await supabase.rpc('reativar_insumo',{p_id:i.id});if(r.error)throw r.error;notify('Material reativado. Confira o saldo antes do uso operacional.','success')})}>Reativar material</button></div>)}</section>}
+      {canEdit && items.some((i) => !i.ativo) && (
+        <section className="panel">
+          <h2>Materiais desativados</h2>
+          {items
+            .filter((i) => !i.ativo)
+            .map((i) => (
+              <div className="recipient-row" key={i.id}>
+                <span>{i.nome}</span>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      if (
+                        !(await confirmAction({
+                          title: 'Reativar material?',
+                          description: `${i.nome} voltará ao cadastro ativo. Será necessário registrar uma nova conferência física do saldo.`,
+                          confirmLabel: 'Reativar',
+                        }))
+                      )
+                        return;
+                      const r = await supabase.rpc('reativar_insumo', { p_id: i.id });
+                      if (r.error) throw r.error;
+                      notify(
+                        'Material reativado. Confira o saldo antes do uso operacional.',
+                        'success',
+                      );
+                    })
+                  }
+                >
+                  Reativar material
+                </button>
+              </div>
+            ))}
+        </section>
+      )}
 
       <section className="panel">
         <h2>Operações e ajustes por lote</h2>
@@ -92,7 +131,7 @@ export function OperationsPage({
         <form className="feature-form" onSubmit={submit}>
           <label>
             Material
-            <select
+            <SearchableSelect
               required
               value={itemId}
               onChange={(e) => {
@@ -113,11 +152,11 @@ export function OperationsPage({
                     {i.nome} — saldo {i.saldo} {i.unidade}
                   </option>
                 ))}
-            </select>
+            </SearchableSelect>
           </label>
           <label>
             Operação
-            <select
+            <SearchableSelect
               value={type}
               onChange={(e) => {
                 setType(e.target.value);
@@ -132,7 +171,7 @@ export function OperationsPage({
                   <option value="ajuste_negativo">Ajuste negativo</option>
                 </>
               )}
-            </select>
+            </SearchableSelect>
           </label>
           <div className="form-grid">
             <label>
@@ -166,6 +205,7 @@ export function OperationsPage({
             Setor {type === 'saida' ? '(obrigatório)' : ''}
             <input
               list="catalog-setor"
+              aria-describedby="operation-sector-help"
               required={type === 'saida'}
               maxLength={120}
               value={sector}
@@ -174,6 +214,10 @@ export function OperationsPage({
                 setRequestId(crypto.randomUUID());
               }}
             />
+            <span id="operation-sector-help" className="help-text">
+              Informe o local da UBS que recebe ou utiliza o material, como Sala de vacina. Nas
+              saídas, o setor é obrigatório para identificar o destino e acompanhar o consumo.
+            </span>
           </label>
           <label>
             Documento / motivo {type.startsWith('ajuste') ? '(obrigatório)' : ''}
@@ -230,7 +274,7 @@ export function OperationsPage({
             ) : (
               <label>
                 Lote
-                <select
+                <SearchableSelect
                   value={lotId}
                   onChange={(e) => {
                     setLotId(e.target.value);
@@ -246,7 +290,7 @@ export function OperationsPage({
                         {l.bloqueado ? ' · bloqueado' : ''}
                       </option>
                     ))}
-                </select>
+                </SearchableSelect>
               </label>
             ))}
           <button className="primary" disabled={busy || !item}>
