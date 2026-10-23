@@ -7,7 +7,6 @@ import {
   EyeOff,
   HelpCircle,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
 
 type LoginScreenProps = {
