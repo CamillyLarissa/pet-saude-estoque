@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  HelpCircle,
   RefreshCw,
 } from 'lucide-react';
 
@@ -102,11 +101,6 @@ export function LoginScreen({
               </button>
             </fieldset>
           </form>
-          <div className="login-help">
-            <HelpCircle size={20} aria-hidden="true" />
-
-          </div>
-
         </section>
       </div>
     </main>
