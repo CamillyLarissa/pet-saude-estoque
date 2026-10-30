@@ -1,0 +1,21 @@
+# Prévia da interface simplificada
+
+Proposta Hallmark independente do frontend em produção. Abra `conecta-saude.html` no navegador ou acesse `/previews/conecta-saude.html` com o servidor Vite iniciado por `npm run dev`.
+
+## O que experimentar
+
+- Navegação entre início, materiais e movimentações.
+- Busca sem diferenciação de acentos e filtros de situação do estoque.
+- Simulação de entradas, saídas e cadastro de materiais.
+- Bloqueio de saída superior ao saldo disponível.
+- Acesso às demais áreas pelo menu Mais.
+
+Todos os dados são fictícios e ficam somente na memória da página. Recarregar a página reinicia a demonstração. Não há autenticação, persistência ou conexão com Supabase. Lotes, reposições, relatórios, notificações, usuários e configurações apresentam somente a organização proposta; suas funcionalidades reais continuam na aplicação existente.
+
+## Direção visual
+
+Ações do dia a dia em destaque, navegação horizontal, detalhes progressivos, azul institucional, verde para situações adequadas e tipografia com fallback de sistema. A marca original foi preservada em uma miniatura incorporada à prévia. O código da aplicação não foi modificado.
+
+## Verificações
+
+Navegação, registro de entrada, busca e bloqueio de saldo insuficiente foram verificados com JSDOM. O Sloplint em escopo de aplicativo encontrou zero falhas e zero reflexos. Os avisos de rótulos longos foram mantidos porque os botões permitem texto em múltiplas linhas. A inspeção visual automatizada não foi executada por indisponibilidade do Puppeteer.
