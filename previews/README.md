@@ -1,6 +1,6 @@
 # Prévia da interface simplificada
 
-Proposta Hallmark independente do frontend em produção. Abra `conecta-saude.html` no navegador ou acesse `/previews/conecta-saude.html` com o servidor Vite iniciado por `npm run dev`.
+Proposta Hallmark independente do frontend em produção. Abra `conecta-saude.html` no navegador ou acesse `/pet-saude-estoque/previews/conecta-saude.html` com o servidor Vite iniciado por `npm run dev`.
 
 ## O que experimentar
 
