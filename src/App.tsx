@@ -1,3 +1,4 @@
+import { StockWorkspace } from './components/StockWorkspace';
 import conectaSaudeLogo from './assets/logo.png';
 import { SearchableSelect } from './components/SearchableSelect';
 import { CatalogDatalists, CatalogSettings } from './features/admin/CatalogSettings';
@@ -17,9 +18,6 @@ import {
   Archive,
   ArrowDownLeft,
   ArrowUpRight,
-  Boxes,
-  CheckCircle2,
-  ChevronRight,
   HelpCircle,
   History,
   MoreHorizontal,
@@ -42,7 +40,6 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { Item, ItemInput, Lot, Movement, Profile } from './domain/types';
 import { inventory } from './lib/inventory';
 import { isConfigured, supabase } from './lib/client';
-import { Metric } from './components/Metric';
 import { ItemList } from './components/ItemList';
 import { Pagination } from './components/Pagination';
 import { getStockStatus } from './domain/stock';
@@ -292,9 +289,6 @@ function App() {
   const currentHistoryPage = Math.min(historyPage, historyPages);
   const selectedItem = active.find((i) => i.id === itemId);
   const insufficient = tipo === 'saida' && Boolean(selectedItem && quantidade > selectedItem.saldo);
-  const critical = active.filter((i) => getStockStatus(i) === 'Crítico').length;
-  const empty = active.filter((i) => getStockStatus(i) === 'Zerado').length;
-  const normal = active.filter((i) => getStockStatus(i) === 'Normal').length;
   const monthData = summary
     ? summary.series.map((m) => ({
         name: new Date(m.mes + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }),
@@ -780,272 +774,101 @@ function App() {
             />
           )}
           {page === 'Início' && (
-            <>
-              <div className="workspace-dashboard">
-                <section className="quick-actions" aria-labelledby="quick-title">
-                  <h2 id="quick-title">Movimentar materiais</h2>
-                  <p className="muted">Registre o que chegou ou o que foi utilizado.</p>
-                  <div className="quick-action-buttons">
-                    <button
-                      className="action-button"
-                      disabled={loading || active.length === 0}
-                      onClick={() => openMovement('entrada')}
-                    >
-                      <span className="action-icon entry">
-                        <ArrowDownLeft aria-hidden="true" />
-                      </span>
-                      <span>
-                        <strong>Receber materiais</strong>
-                        <small>Recebi materiais</small>
-                      </span>
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
-                    <button
-                      className="action-button"
-                      disabled={loading || active.length === 0}
-                      onClick={() => openMovement('saida')}
-                    >
-                      <span className="action-icon exit">
-                        <ArrowUpRight aria-hidden="true" />
-                      </span>
-                      <span>
-                        <strong>Retirar materiais</strong>
-                        <small>Retirei materiais</small>
-                      </span>
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
-                    <button className="action-button" onClick={() => navigate('Insumos')}>
-                      <span className="action-icon">
-                        <Search aria-hidden="true" />
-                      </span>
-                      <span>
-                        <strong>Consultar material</strong>
-                        <small>Buscar no estoque</small>
-                      </span>
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
+            <StockWorkspace
+              items={active}
+              loading={loading}
+              canEdit={canEdit}
+              expired={
+                lots.filter(
+                  (l) =>
+                    l.validade &&
+                    l.validade < new Date().toLocaleDateString('sv-SE') &&
+                    l.saldo > 0,
+                ).length
+              }
+              onReceive={() => openMovement('entrada')}
+              onWithdraw={() => openMovement('saida')}
+              onBrowse={() => navigate('Insumos')}
+              onCreate={() => openItem()}
+              onEdit={openItem}
+              onRemove={remove}
+              onFilter={(next) => {
+                setSearch('');
+                setFilter(next);
+                setListPage(1);
+                navigate('Insumos');
+              }}
+              onLots={() => navigate('Lotes e validades')}
+              onHistory={() => navigate('Movimentações')}
+            >
+              <details className="panel workspace-history">
+                <summary>
+                  Histórico de entradas e saídas <span>Últimos 6 meses</span>
+                </summary>
+                <div className="panel-title">
+                  <h2>Entradas e saídas por mês</h2>
+                  <span className="chart-period">Últimos 6 meses</span>
+                </div>
+                <div className="chart-legend">
+                  <span>Entradas</span>
+                  <span>Saídas</span>
+                </div>
+                <p className="help-text">
+                  {summary
+                    ? 'Número de movimentações no banco, sem o limite do histórico recente.'
+                    : 'Histórico recente: até 300 registros.'}
+                </p>
+                {movements.length === 0 ? (
+                  <div className="empty">
+                    <Package size={30} aria-hidden="true" />
+                    <h3>Ainda não há movimentações</h3>
+                    <p>As entradas e saídas registradas aparecerão neste gráfico.</p>
                   </div>
-                  {!loading && active.length === 0 && (
-                    <p className="help-text">
-                      Antes de registrar uma movimentação,{' '}
-                      {canEdit ? (
-                        <button className="inline-link" onClick={() => openItem()}>
-                          cadastre o primeiro material
-                        </button>
-                      ) : (
-                        'peça ao responsável que cadastre um material'
-                      )}
-                      .
-                    </p>
-                  )}
-                </section>
-                <section className="stats" aria-label="Resumo do estoque">
-                  <Metric
-                    loading={loading}
-                    icon={<Boxes />}
-                    title="Total de materiais"
-                    value={active.length}
-                    note="Itens ativos"
-                  />
-                  <Metric
-                    loading={loading}
-                    icon={<CheckCircle2 />}
-                    title="Estoque normal"
-                    value={normal}
-                    note="Acima do mínimo"
-                    tone="green"
-                  />
-                  <Metric
-                    loading={loading}
-                    icon={<TriangleAlert />}
-                    title="Estoque baixo"
-                    value={critical}
-                    note="Abaixo do mínimo"
-                    tone="orange"
-                  />
-                  <Metric
-                    loading={loading}
-                    icon={<Package />}
-                    title="Sem estoque"
-                    value={empty}
-                    note="Saldo zerado"
-                    tone="red"
-                  />
-                </section>
-                <section className="panel workspace-priorities">
-                  <div className="panel-title">
-                    <div>
-                      <h2>Materiais para reposição</h2>
-                      <p className="muted">Priorize a reposição e mantenha o cuidado em dia.</p>
-                    </div>
-                    <button className="text-button" onClick={() => navigate('Insumos')}>
-                      Ver materiais <ArrowUpRight size={16} />
-                    </button>
+                ) : (
+                  <div
+                    className="chart"
+                    role="img"
+                    aria-label={monthData
+                      .map((m) => `${m.name}: ${m.entradas} entradas e ${m.saidas} saídas`)
+                      .join('; ')}
+                  >
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthData} barGap={5}>
+                        <CartesianGrid vertical={false} stroke="#E2E8F0" />
+                        <XAxis
+                          dataKey="name"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#64748B', fontSize: 14 }}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          axisLine={false}
+                          tickLine={false}
+                          width={28}
+                          tick={{ fill: '#64748B', fontSize: 14 }}
+                        />
+                        <Tooltip cursor={{ fill: '#EFF6FF' }} />
+                        <Bar
+                          name="Entradas"
+                          dataKey="entradas"
+                          fill="#1565C0"
+                          radius={[6, 6, 0, 0]}
+                          maxBarSize={24}
+                        />
+                        <Bar
+                          name="Saídas"
+                          dataKey="saidas"
+                          fill="#009E87"
+                          radius={[6, 6, 0, 0]}
+                          maxBarSize={24}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
                   </div>
-                  <ItemList
-                    rows={active
-                      .filter((i) => ['Zerado', 'Crítico'].includes(getStockStatus(i)))
-                      .slice(0, 6)}
-                    onEdit={openItem}
-                    onRemove={remove}
-                    canEdit={Boolean(canEdit)}
-                  />
-                </section>
-                <section className="columns workspace-insights">
-                  <details className="panel workspace-history">
-                    <summary>
-                      Histórico de entradas e saídas <span>Últimos 6 meses</span>
-                    </summary>
-                    <div className="panel-title">
-                      <h2>Entradas e saídas por mês</h2>
-                      <span className="chart-period">Últimos 6 meses</span>
-                    </div>
-                    <div className="chart-legend">
-                      <span>Entradas</span>
-                      <span>Saídas</span>
-                    </div>
-                    <p className="help-text">
-                      {summary
-                        ? 'Número de movimentações no banco, sem o limite do histórico recente.'
-                        : 'Histórico recente: até 300 registros.'}
-                    </p>
-                    {movements.length === 0 ? (
-                      <div className="empty">
-                        <Package size={30} aria-hidden="true" />
-                        <h3>Ainda não há movimentações</h3>
-                        <p>As entradas e saídas registradas aparecerão neste gráfico.</p>
-                      </div>
-                    ) : (
-                      <div
-                        className="chart"
-                        role="img"
-                        aria-label={monthData
-                          .map((m) => `${m.name}: ${m.entradas} entradas e ${m.saidas} saídas`)
-                          .join('; ')}
-                      >
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={monthData} barGap={5}>
-                            <CartesianGrid vertical={false} stroke="#E2E8F0" />
-                            <XAxis
-                              dataKey="name"
-                              axisLine={false}
-                              tickLine={false}
-                              tick={{ fill: '#64748B', fontSize: 14 }}
-                            />
-                            <YAxis
-                              allowDecimals={false}
-                              axisLine={false}
-                              tickLine={false}
-                              width={28}
-                              tick={{ fill: '#64748B', fontSize: 14 }}
-                            />
-                            <Tooltip cursor={{ fill: '#EFF6FF' }} />
-                            <Bar
-                              name="Entradas"
-                              dataKey="entradas"
-                              fill="#1565C0"
-                              radius={[6, 6, 0, 0]}
-                              maxBarSize={24}
-                            />
-                            <Bar
-                              name="Saídas"
-                              dataKey="saidas"
-                              fill="#009E87"
-                              radius={[6, 6, 0, 0]}
-                              maxBarSize={24}
-                            />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    )}
-                  </details>
-                  <div className="panel alerts-summary-panel">
-                    <div className="panel-title">
-                      <div>
-                        <h2>Alertas de estoque</h2>
-                        <p className="muted">Prioridades de atenção e validades</p>
-                      </div>
-                    </div>
-                    <div className="alerts-list">
-                      <button
-                        className="alert-line danger"
-                        onClick={() => {
-                          setSearch('');
-                          setFilter('Zerado');
-                          setListPage(1);
-                          navigate('Insumos');
-                        }}
-                      >
-                        <Package size={20} aria-hidden="true" />
-                        <div className="alert-line-body">
-                          <div className="alert-line-heading">
-                            <b>{empty} sem estoque</b>
-                            <span className="alert-badge danger">Ação imediata</span>
-                          </div>
-                          <span className="alert-line-desc">
-                            Ver materiais zerados para solicitar reposição
-                          </span>
-                        </div>
-                        <span className="alert-line-arrow" aria-hidden="true">
-                          →
-                        </span>
-                      </button>
-                      <button
-                        className="alert-line warning"
-                        onClick={() => {
-                          setSearch('');
-                          setFilter('Crítico');
-                          setListPage(1);
-                          navigate('Insumos');
-                        }}
-                      >
-                        <TriangleAlert size={20} aria-hidden="true" />
-                        <div className="alert-line-body">
-                          <div className="alert-line-heading">
-                            <b>{critical} com estoque baixo</b>
-                            <span className="alert-badge warning">Atenção</span>
-                          </div>
-                          <span className="alert-line-desc">
-                            Consultar quantidades abaixo do estoque mínimo
-                          </span>
-                        </div>
-                        <span className="alert-line-arrow" aria-hidden="true">
-                          →
-                        </span>
-                      </button>
-                      <button
-                        className="alert-line expiry"
-                        onClick={() => navigate('Lotes e validades')}
-                      >
-                        <Archive size={20} aria-hidden="true" />
-                        <div className="alert-line-body">
-                          <div className="alert-line-heading">
-                            <b>
-                              {
-                                lots.filter(
-                                  (l) =>
-                                    l.validade &&
-                                    l.validade < new Date().toLocaleDateString('sv-SE') &&
-                                    l.saldo > 0,
-                                ).length
-                              }{' '}
-                              lotes vencidos
-                            </b>
-                            <span className="alert-badge expiry">Validade</span>
-                          </div>
-                          <span className="alert-line-desc">
-                            Conferir validades. Não utilizar itens vencidos.
-                          </span>
-                        </div>
-                        <span className="alert-line-arrow" aria-hidden="true">
-                          →
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              </div>
-            </>
+                )}
+              </details>
+            </StockWorkspace>
           )}
           {page === 'Insumos' && (
             <section className="panel">

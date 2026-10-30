@@ -31,3 +31,12 @@ foi feita nos serviços, migrações, regras de estoque ou integração com Supa
 - Renderização automática do Sloplint indisponível por ausência de Puppeteer.
 
 A prévia funcional usa o mesmo backend e opera sobre os dados reais configurados.
+
+## Nova tela inicial
+
+`StockWorkspace.tsx` substitui o dashboard anterior com uma composição própria:
+tarefas em uma coluna, saldos compactos e lista de materiais com filtros locais.
+Todos os comandos reutilizam os callbacks de cadastro, movimentação, edição e
+desativação da aplicação. Validades, histórico e o gráfico mensal foram preservados.
+A lista mostra até seis materiais; o botão de estoque completo leva à lista paginada.
+Os filtros Prioridades e Todos foram conferidos no navegador com dados da aplicação.
