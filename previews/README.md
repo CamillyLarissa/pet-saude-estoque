@@ -1,5 +1,18 @@
 # Prévia da interface simplificada
 
+## Prévia funcional com a aplicação real
+
+Com `npm run dev`, abra `/pet-saude-estoque/previews/aplicacao.html`.
+Essa versão reutiliza `src/main.tsx`, incluindo autenticação, permissões, formulários,
+estoque, lotes, relatórios, reposições, alertas e configurações. Apenas a folha de estilos
+adicional é exclusiva da prévia. O endereço normal da aplicação continua com seu visual atual.
+
+O acesso exige a mesma configuração do Supabase e as mesmas credenciais da aplicação.
+As operações feitas nesta versão usam o backend configurado e alteram dados reais.
+Esta entrada é servida pelo Vite em desenvolvimento; não integra o build de produção.
+
+## Protótipo anterior com dados fictícios
+
 Proposta Hallmark independente do frontend em produção. Abra `conecta-saude.html` no navegador ou acesse `/pet-saude-estoque/previews/conecta-saude.html` com o servidor Vite iniciado por `npm run dev`.
 
 ## O que experimentar
