@@ -7,6 +7,11 @@ Essa versão reutiliza `src/main.tsx`, incluindo autenticação, permissões, fo
 estoque, lotes, relatórios, reposições, alertas e configurações. Apenas a folha de estilos
 adicional é exclusiva da prévia. O endereço normal da aplicação continua com seu visual atual.
 
+A composição foi refeita com navegação horizontal no desktop, ações antes dos
+indicadores, alertas mais discretos e acesso em duas áreas. No celular, a navegação
+preserva o menu acessível da aplicação. A tela de acesso foi conferida visualmente
+no navegador; a conferência visual das telas internas depende de autenticação.
+
 O acesso exige a mesma configuração do Supabase e as mesmas credenciais da aplicação.
 As operações feitas nesta versão usam o backend configurado e alteram dados reais.
 Esta entrada é servida pelo Vite em desenvolvimento; não integra o build de produção.

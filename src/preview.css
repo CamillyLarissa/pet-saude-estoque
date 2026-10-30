@@ -81,3 +81,146 @@ html[data-preview='hallmark'], html[data-preview='hallmark'] body { overflow-x: 
 @media (prefers-reduced-motion: reduce) {
   [data-preview='hallmark'] *, [data-preview='hallmark'] *::before, [data-preview='hallmark'] *::after { animation: none; transition: none; scroll-behavior: auto; }
 }
+
+/* Nova composição: navegação horizontal, tarefas em primeiro plano e acesso editorial. */
+:root[data-preview='hallmark'] {
+  --accent: #195bb0;
+  --accent-hover: #12488f;
+  --background: #f7f9fc;
+  --text: #192e4b;
+  --muted: #607189;
+  --line: #dde5f0;
+  --soft: #edf3fc;
+  --preview-field: #112f54;
+  --preview-field-ink: #f4f8ff;
+  --preview-field-muted: #c4d4e7;
+  --preview-seal: #8bd4bd;
+}
+[data-preview='hallmark'] .shell { display: block; }
+[data-preview='hallmark'] .sidebar {
+  position: relative; top: auto; height: auto; min-height: 88px;
+  display: flex; flex-direction: row; flex-wrap: wrap; align-items: center;
+  gap: 4px; padding: 16px max(24px, calc((100% - 1280px) / 2));
+  border: 0; border-bottom: 1px solid var(--line); overflow: visible;
+}
+[data-preview='hallmark'] .sidebar .brand {
+  margin: 0 32px 0 0; padding: 0; gap: 12px; border: 0;
+}
+[data-preview='hallmark'] .sidebar .brand-description strong { font-size: 1rem; }
+[data-preview='hallmark'] .sidebar .nav {
+  width: auto; min-height: 44px; padding: 12px;
+  border-radius: 6px; gap: 8px; font-size: .875rem;
+}
+[data-preview='hallmark'] .sidebar .nav > svg { width: 17px; height: 17px; }
+[data-preview='hallmark'] .sidebar-foot { margin: 0 0 0 auto; padding: 0; }
+[data-preview='hallmark'] .sidebar-signout { width: 44px; padding: 12px; }
+[data-preview='hallmark'] .sidebar-signout .nav-label { display: none; }
+[data-preview='hallmark'] .header {
+  max-width: 1280px; width: 100%; margin: auto;
+  min-height: 76px; background: transparent; border: 0; padding: 16px 24px;
+}
+[data-preview='hallmark'] .header-search { max-width: 440px; background: var(--surface); border-radius: 8px; }
+[data-preview='hallmark'] .header-search input { font-size: .9375rem; }
+[data-preview='hallmark'] .content { max-width: 1280px; padding: 24px 24px 48px; }
+[data-preview='hallmark'] .heading { margin: 8px 0 32px; }
+[data-preview='hallmark'] .heading h1 { font-size: 2rem; letter-spacing: -.8px; }
+[data-preview='hallmark'] .heading p { font-size: .9375rem; }
+[data-preview='hallmark'] .heading-actions .primary { min-height: 44px; }
+[data-preview='hallmark'] .content:has(> .quick-actions) {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
+}
+[data-preview='hallmark'] .content:has(> .quick-actions) > .heading { order: -5; }
+[data-preview='hallmark'] .content:has(> .quick-actions) > .notice { order: -4; }
+[data-preview='hallmark'] .content:has(> .quick-actions) > .quick-actions { order: -3; }
+[data-preview='hallmark'] .content:has(> .quick-actions) > .stats { order: -2; }
+[data-preview='hallmark'] .quick-actions { margin: 0 0 32px; }
+[data-preview='hallmark'] .quick-actions > h2 { font-size: 1.25rem; margin-bottom: 4px; }
+[data-preview='hallmark'] .quick-action-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+[data-preview='hallmark'] .action-button {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) 20px;
+  min-height: 124px; padding: 28px 24px; gap: 16px;
+  border-radius: 10px; box-shadow: none; transition: background-color 120ms, border-color 120ms;
+}
+[data-preview='hallmark'] .action-button:first-child { background: var(--accent); border-color: var(--accent); }
+[data-preview='hallmark'] .action-button:first-child strong,
+[data-preview='hallmark'] .action-button:first-child small,
+[data-preview='hallmark'] .action-button:first-child svg,
+[data-preview='hallmark'] .action-button:first-child .action-icon { color: var(--surface); }
+[data-preview='hallmark'] .action-button:first-child:hover:not(:disabled) { background: var(--accent-hover); }
+[data-preview='hallmark'] .action-button strong { font-size: 1.0625rem; }
+[data-preview='hallmark'] .action-icon { width: 32px; height: 32px; border-radius: 0; background: transparent; }
+[data-preview='hallmark'] .action-button:hover:not(:disabled) { transform: none; box-shadow: none; }
+[data-preview='hallmark'] .action-button small { margin-top: 6px; color: var(--muted); }
+[data-preview='hallmark'] .stats:not(.report) { border-block: 1px solid var(--line); padding-block: 16px; margin-bottom: 32px; }
+[data-preview='hallmark'] .metric-icon { width: 24px; height: 24px; }
+[data-preview='hallmark'] .columns { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); margin-top: 0; }
+[data-preview='hallmark'] .panel { padding: 28px; border-radius: 10px; }
+[data-preview='hallmark'] .alert-line,
+[data-preview='hallmark'] .alert-line.danger,
+[data-preview='hallmark'] .alert-line.warning,
+[data-preview='hallmark'] .alert-line.expiry {
+  background: transparent; border: 0; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: 16px 0; box-shadow: none;
+}
+[data-preview='hallmark'] .alert-line:last-child { border-bottom: 0; }
+[data-preview='hallmark'] .alert-line-desc { color: var(--muted); }
+[data-preview='hallmark'] .content-footer { max-width: 1280px; width: 100%; margin-inline: auto; background: transparent; padding-inline: 24px; }
+
+/* A entrada tem uma composição própria, sem depender do layout de produção. */
+[data-preview='hallmark'] .login-page {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch; min-height: 100dvh; padding: 0; gap: 0;
+  background: var(--surface);
+}
+[data-preview='hallmark'] .login-page::before {
+  content: 'Conecta Saúde\A\A Menos etapas.\A Mais cuidado.\A\A Organize os materiais da unidade\A e mantenha o estoque em dia.';
+  white-space: pre-line; display: flex; align-items: center;
+  padding: clamp(40px, 7vw, 112px); background: var(--preview-field);
+  color: var(--preview-field-ink); font-size: clamp(1.5rem, 2.5vw, 2.5rem);
+  font-weight: 500; line-height: 1.45; letter-spacing: -.8px;
+}
+[data-preview='hallmark'] .login-layout {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; max-width: none; min-height: 100%; margin: 0;
+  padding: clamp(24px, 5vw, 80px); border: 0; border-radius: 0;
+  background: var(--surface); box-shadow: none;
+}
+[data-preview='hallmark'] .login-access {
+  width: 100%; max-width: 380px; padding: 0; margin: 0;
+  border: 0; border-radius: 0; box-shadow: none;
+}
+[data-preview='hallmark'] .login-logo { width: 72px; height: 72px; margin-bottom: 32px; }
+[data-preview='hallmark'] .login-eyebrow { display: none; }
+[data-preview='hallmark'] .login-heading h1 { font-size: 2rem; font-weight: 650; margin-bottom: 12px; }
+[data-preview='hallmark'] .login-heading p { color: var(--muted); font-size: 1rem; line-height: 1.6; }
+[data-preview='hallmark'] .login-form input { border-color: var(--line); border-radius: 8px; background: var(--background); }
+[data-preview='hallmark'] .login-password { border-color: var(--line); background: var(--background); border-radius: 8px; }
+[data-preview='hallmark'] .login-submit { margin-top: 12px; min-height: 52px; border-radius: 8px; }
+@media (max-width: 1100px) and (min-width: 761px) {
+  [data-preview='hallmark'] .sidebar { gap: 4px; }
+  [data-preview='hallmark'] .sidebar .brand { width: calc(100% - 64px); margin-bottom: 12px; }
+  [data-preview='hallmark'] .sidebar-foot { position: absolute; right: 24px; top: 20px; }
+  [data-preview='hallmark'] .sidebar .nav { flex: 1 1 auto; }
+  [data-preview='hallmark'] .action-button { grid-template-columns: minmax(0, 1fr) 20px; padding: 24px; }
+  [data-preview='hallmark'] .action-icon { display: none; }
+}
+@media (max-width: 760px) {
+  [data-preview='hallmark'] .sidebar { display: none; }
+  [data-preview='hallmark'] .sidebar.open { display: flex; position: fixed; flex-direction: column; align-items: stretch; flex-wrap: nowrap; height: 100dvh; padding: 24px 20px; overflow-y: auto; }
+  [data-preview='hallmark'] .sidebar .brand { margin: 0 0 24px; }
+  [data-preview='hallmark'] .sidebar .nav { width: 100%; min-height: 48px; }
+  [data-preview='hallmark'] .sidebar-foot { margin-top: auto; }
+  [data-preview='hallmark'] .sidebar-signout { width: 100%; }
+  [data-preview='hallmark'] .sidebar-signout .nav-label { display: inline; }
+  [data-preview='hallmark'] .header { padding: 16px; }
+  [data-preview='hallmark'] .content { padding: 20px 16px 32px; }
+  [data-preview='hallmark'] .heading h1 { font-size: 1.5rem; }
+  [data-preview='hallmark'] .quick-action-buttons, [data-preview='hallmark'] .columns { grid-template-columns: minmax(0, 1fr); }
+  [data-preview='hallmark'] .action-button { min-height: 92px; padding: 20px; }
+  [data-preview='hallmark'] .panel { padding: 20px; }
+  [data-preview='hallmark'] .login-page { display: block; }
+  [data-preview='hallmark'] .login-page::before { content: 'Conecta Saúde'; padding: 28px 24px; font-size: 1.25rem; letter-spacing: 0; }
+  [data-preview='hallmark'] .login-layout { min-height: auto; padding: 40px 24px; }
+  [data-preview='hallmark'] .login-access { max-width: 420px; }
+  [data-preview='hallmark'] .login-heading h1 { font-size: 1.75rem; }
+}
