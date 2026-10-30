@@ -1,12 +1,7 @@
 import conectaSaudeLogo from '../assets/logo.png';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import {
-  ArrowRight,
-  Eye,
-  EyeOff,
-  RefreshCw,
-} from 'lucide-react';
+import { ArrowRight, Package, ShieldCheck, Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 type LoginScreenProps = {
   email: string;
@@ -29,19 +24,21 @@ export function LoginScreen({
 
   return (
     <main className="login-page">
+      <header className="access-brand">
+        <img src={conectaSaudeLogo} alt="" width="48" height="48" />
+        <div>
+          <strong>Conecta Saúde</strong>
+          <span>Estoque da unidade</span>
+        </div>
+      </header>
       <div className="login-layout">
         <section className="login-access" aria-labelledby="login-title">
-          <img
-            className="login-logo"
-            src={conectaSaudeLogo}
-            alt="Conecta Saúde"
-            width="64"
-            height="64"
-          />
+          <div className="access-symbol">
+            <Package size={28} aria-hidden="true" />
+          </div>
           <div className="login-heading">
-            <span className="login-eyebrow">BEM-VINDO DE VOLTA</span>
-            <h1 id="login-title">Acesse sua conta</h1>
-            <p>Informe seu e-mail e sua senha para continuar.</p>
+            <h1 id="login-title">Acesse o estoque</h1>
+            <p>Entre com sua conta para consultar e movimentar os materiais da unidade.</p>
           </div>
           <form className="login-form" onSubmit={onSubmit} aria-busy={busy}>
             <fieldset disabled={busy}>
@@ -101,8 +98,14 @@ export function LoginScreen({
               </button>
             </fieldset>
           </form>
+          <p className="access-security">
+            <ShieldCheck size={16} aria-hidden="true" /> Acesso restrito à equipe autorizada
+          </p>
         </section>
       </div>
+      <footer className="access-footer">
+        PET-Saúde Digital <span>Universidade Federal do Piauí</span>
+      </footer>
     </main>
   );
 }

@@ -5,12 +5,12 @@
 Com `npm run dev`, abra `/pet-saude-estoque/previews/aplicacao.html`.
 Essa versão reutiliza `src/main.tsx`, incluindo autenticação, permissões, formulários,
 estoque, lotes, relatórios, reposições, alertas e configurações. Apenas a folha de estilos
-adicional é exclusiva da prévia. O endereço normal da aplicação continua com seu visual atual.
+`src/interface.css` é a nova apresentação compartilhada da aplicação nesta branch.
 
-A composição foi refeita com navegação horizontal no desktop, ações antes dos
-indicadores, alertas mais discretos e acesso em duas áreas. No celular, a navegação
-preserva o menu acessível da aplicação. A tela de acesso foi conferida visualmente
-no navegador; a conferência visual das telas internas depende de autenticação.
+A composição definitiva desta branch substitui as experiências anteriores: login
+objetivo, navegação lateral de trabalho, ações antes dos indicadores e lista de
+reposição antes dos gráficos. O histórico é recolhível. O dashboard autenticado foi
+conferido no navegador em largura de desktop e na largura reduzida do painel.
 
 O acesso exige a mesma configuração do Supabase e as mesmas credenciais da aplicação.
 As operações feitas nesta versão usam o backend configurado e alteram dados reais.
