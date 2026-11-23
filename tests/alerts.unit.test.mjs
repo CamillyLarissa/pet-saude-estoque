@@ -62,7 +62,13 @@ test('CSV neutralizes spreadsheet formulas, quotes cells and preserves numeric q
 test('Excel export creates a readable workbook and keeps text as text',async()=>{
  const {createExcelBuffer}=loadPureTS('src/features/reports/excel.ts');
  const imported=await import('exceljs');const {Workbook}=imported.default||imported;
- const data=await createExcelBuffer([['Material','Quantidade'],['=2+2',8]]);
+ const data=await createExcelBuffer(
+   [['Material','Quantidade'],['=2+2',8]],
+   [['Material','Sala de curativo','Total de saídas'],['Gaze',8,8]],
+ );
  const book=new Workbook();await book.xlsx.load(data);
  const sheet=book.getWorksheet('Movimentações');assert.equal(sheet.rowCount,2);assert.equal(sheet.getCell('A2').value,'=2+2');assert.equal(sheet.getCell('B2').value,8);assert.equal(sheet.views[0].state,'frozen');
+ const consumption = book.getWorksheet('Consumo por setor');
+ assert.equal(consumption.getCell('B1').value, 'Sala de curativo');
+ assert.equal(consumption.getCell('C2').value, 8);
 });

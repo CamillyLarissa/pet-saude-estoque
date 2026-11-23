@@ -32,8 +32,11 @@ export function saveFile(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export async function exportExcel(rows: (string | number)[][]) {
- const {createExcelBuffer}=await import('./excel');
- const data=await createExcelBuffer(rows);
- saveFile(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'pet-estoque.xlsx');
+export async function exportExcel(rows: (string | number)[][], matrix?: (string | number)[][]) {
+  const { createExcelBuffer } = await import('./excel');
+  const data = await createExcelBuffer(rows, matrix);
+  saveFile(
+    new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    'pet-estoque.xlsx',
+  );
 }
