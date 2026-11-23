@@ -18,6 +18,7 @@ export type Item = {
   criado_em: string;
 };
 export type Movement = {
+  movimentacao_lotes?: { lote_id: string; quantidade: number }[];
   usuario_id?: string;
   id: string;
   insumo_id: string;

@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/client';
 export type Alert = {
   insumo_id: string|null;
+  lote_id: string | null;
   id: string;
   tipo: string;
   titulo: string;
@@ -10,6 +11,7 @@ export type Alert = {
   estado: 'aberto' | 'reconhecido' | 'resolvido';
   detectado_em: string;
   resolvido_em: string | null;
+  reconhecido_por?: string | null;
 };
 export type Recipient = {
   email: string;
