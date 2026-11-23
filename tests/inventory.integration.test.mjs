@@ -290,12 +290,34 @@ test('backward-compatible RPC keeps request idempotency for existing callers',as
  const first=(await call()).rows[0].id;assert.equal((await call()).rows[0].id,first);assert.equal(await saldo(id),3);
 });
 
-test('replenishment links operational alerts and resolves overdue pendency after action',async()=>{
- const id=await item();const alert=(await db.query('select id from public.notificacoes where insumo_id=$1',[id])).rows[0].id;
- const req=(await db.query("select public.criar_reposicao($1,5,'Solicitar reposição ao responsável',$2,$3,$4) id",[id,await sqlDate(0),admin,alert])).rows[0].id;
- assert.equal((await db.query("select estado from public.notificacoes where reposicao_id=$1",[req])).rows[0].estado,'aberto');
- await db.query("select public.atualizar_reposicao($1,'resolvida','Material recebido e conferido')",[req]);
- assert.equal((await db.query("select estado from public.notificacoes where reposicao_id=$1",[req])).rows[0].estado,'resolvido');
+test('linked receipts add stock once and close the request only when fully received', async () => {
+  const id = await item(true);
+  const alert = (await db.query('select id from public.notificacoes where insumo_id=$1', [id])).rows[0].id;
+  const req = (await db.query(
+    "select public.criar_reposicao($1,5,'Pedir ao almoxarifado',$2,$3,$4) id",
+    [id, await sqlDate(0), admin, alert],
+  )).rows[0].id;
+  const state = async () => (await db.query(
+    'select status, quantidade_recebida from public.reposicoes where id=$1', [req],
+  )).rows[0];
+  const expiry = await sqlDate(30);
+  const receive = (requestId, qty) => db.query(
+    "select public.receber_reposicao($1,$2,$3,'','','',null,'TESTE-REPOSICAO',$4) id",
+    [req, requestId, qty, expiry],
+  );
+  const requestId = randomUUID();
+  await assert.rejects(receive(requestId, 2), /solicitada/);
+  await db.query("select public.atualizar_reposicao($1,'em_andamento','Pedido enviado')", [req]);
+  await assert.rejects(db.query("select public.atualizar_reposicao($1,'resolvida','Encerrar pedido')", [req]), /recebimento/);
+  const first = await receive(requestId, 2);
+  assert.deepEqual((await receive(requestId, 2)).rows, first.rows);
+  assert.equal(await saldo(id), 2);
+  assert.deepEqual(await state(), { status: 'em_andamento', quantidade_recebida: 2 });
+  await assert.rejects(receive(randomUUID(), 4), /saldo a receber/);
+  await receive(randomUUID(), 3);
+  assert.equal(await saldo(id), 5);
+  assert.deepEqual(await state(), { status: 'resolvida', quantidade_recebida: 5 });
+  assert.equal((await db.query('select estado from public.notificacoes where reposicao_id=$1', [req])).rows[0].estado, 'resolvido');
 });
 test('a claimed delivery rechecks revocation immediately before sending',async()=>{
  await db.exec("select public.autorizar_destinatario('late-revoke@example.invalid',true,false,true)");
@@ -315,4 +337,41 @@ test('new replenishments reject past deadlines and accept today or later', async
  await assert.rejects(create(null), /hoje ou uma data futura/);
  assert.ok((await create(await sqlDate(0))).rows[0].id);
  assert.ok((await create(await sqlDate(1))).rows[0].id);
+});
+
+test('verified lots reconcile an existing balance without creating stock or a movement', async () => {
+  const id = await item();
+  await op(id, 'entrada', 10);
+  const expiry = await sqlDate(30);
+  const payload = [
+    { numero: 'A', validade: expiry, quantidade: 6 },
+    { numero: 'B', validade: expiry, quantidade: 4 },
+  ];
+  const reconcile = (lots) =>
+    db.query('select public.conciliar_lotes($1,$2::jsonb)', [id, JSON.stringify(lots)]);
+
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [professional]);
+  await assert.rejects(reconcile(payload), /Acesso negado/);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [admin]);
+  await assert.rejects(reconcile(payload.slice(0, 1)), /soma dos lotes/);
+  await reconcile(payload);
+  await assert.rejects(reconcile(payload), /sem controle por lote/);
+  await db.exec('reset role');
+
+  const result = await db.query(
+    'select saldo, controla_lote from public.insumos where id=$1',
+    [id],
+  );
+  assert.deepEqual(result.rows[0], { saldo: 10, controla_lote: true });
+  const lots = await db.query(
+    'select numero, saldo from public.lotes where insumo_id=$1 order by numero',
+    [id],
+  );
+  assert.deepEqual(lots.rows, [{ numero: 'A', saldo: 6 }, { numero: 'B', saldo: 4 }]);
+  const movements = await db.query(
+    'select count(*)::int as total from public.movimentacoes where insumo_id=$1',
+    [id],
+  );
+  assert.equal(movements.rows[0].total, 1);
 });

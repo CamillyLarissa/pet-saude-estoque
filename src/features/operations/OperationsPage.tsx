@@ -1,43 +1,86 @@
+import { usePagedList, usePageSize } from '../../lib/usePageSize';
+import { Pagination } from '../../components/Pagination';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Item, Lot } from '../../domain/types';
+import { lotExpiring, lotExpiryLabel, lotStatus, todayInFortaleza } from '../../domain/dates';
 import { supabase } from '../../lib/client';
 import { useActionDialog } from '../../components/ActionDialogProvider';
+
 export function OperationsPage({
   items,
   lots,
   canEdit,
   onChange,
-  initialType = 'entrada',
+  adjustmentItem,
+  initialCount = false,
+  expiryWindow = 30,
+  lotSearch = '',
+  onClearLotSearch,
+  initialLotFilter = 'all',
+  showInactive = false,
+  onInspect,
 }: {
   items: Item[];
   lots: Lot[];
   canEdit: boolean;
   onChange: () => Promise<void>;
-  initialType?: 'entrada' | 'saida';
+  adjustmentItem?: Item;
+  initialCount?: boolean;
+  expiryWindow?: number;
+  lotSearch?: string;
+  onClearLotSearch?: () => void;
+  initialLotFilter?: 'all' | 'expiring' | 'expired';
+  showInactive?: boolean;
+  onInspect?: (item: Item, lotId: string) => void;
 }) {
   const { notify, confirmAction } = useActionDialog();
-  const [itemId, setItemId] = useState(''),
-    [type, setType] = useState<string>(initialType),
+  const [type, setType] = useState(initialCount ? 'ajuste_positivo' : 'ajuste_negativo'),
     [qty, setQty] = useState(1),
     [sector, setSector] = useState(''),
-    [reason, setReason] = useState(''),
+    [reason, setReason] = useState(initialCount ? 'Contagem inicial' : ''),
     [note, setNote] = useState(''),
-    [date, setDate] = useState(new Date().toLocaleDateString('sv-SE')),
+    [date, setDate] = useState(() => todayInFortaleza()),
     [number, setNumber] = useState(''),
     [expiry, setExpiry] = useState(''),
     [lotId, setLotId] = useState(''),
-    [code, setCode] = useState(''),
-    [control, setControl] = useState(false),
+    [code, setCode] = useState(adjustmentItem?.codigo || ''),
+    [control, setControl] = useState(Boolean(adjustmentItem?.controla_lote)),
     [busy, setBusy] = useState(false),
     [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  useEffect(() => {
-    setType(initialType);
-    setRequestId(crypto.randomUUID());
-  }, [initialType]);
-  const item = items.find((i) => i.id === itemId);
-  const positive = type === 'entrada' || type === 'ajuste_positivo';
+  const [lotFilter, setLotFilter] = useState(initialLotFilter);
+  const [lotPage, setLotPage] = useState(1);
+  useEffect(() => setLotPage(1), [lotSearch]);
+  const [reconcileRows, setReconcileRows] = useState(1);
+  const today = todayInFortaleza();
+  const expired = (lot: Lot) => Boolean(lot.validade && lot.validade < today);
+  const normalize = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  const filteredLots = lots
+    .filter(
+      (lot) =>
+        normalize(
+          `${items.find((i) => i.id === lot.insumo_id)?.nome || ''} ${lot.numero}`,
+        ).includes(normalize(lotSearch.trim())) &&
+        (lotFilter === 'all' ||
+          (lotFilter === 'expired' ? expired(lot) : lotExpiring(lot, today, expiryWindow))),
+    )
+    .sort((a, b) => (a.validade || '9999').localeCompare(b.validade || '9999'));
+  const hasTrackedMaterials = items.some((item) => item.ativo && item.controla_lote);
+  const lotPageSize = usePageSize(2, 1);
+  const lotPages = Math.max(1, Math.ceil(filteredLots.length / lotPageSize));
+  const currentLotPage = Math.min(lotPage, lotPages);
+  const operationName =
+    type === 'ajuste_positivo' ? 'Aumento de saldo por ajuste' : 'Redução de saldo por ajuste';
+  const formatDate = (value: string | null) =>
+    value ? value.split('-').reverse().join('/') : 'Não informada';
+  const item = adjustmentItem;
+  const inactive = usePagedList(showInactive ? items.filter((item) => !item.ativo) : [], 5, 5);
+  const positive = type === 'ajuste_positivo';
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -57,7 +100,7 @@ export function OperationsPage({
       if (
         !(await confirmAction({
           title: 'Confirmar operação de estoque?',
-          description: `${type}: ${qty} ${item.unidade} de ${item.nome}. ${reason || 'Movimentação regular'}. O histórico não poderá ser apagado.`,
+          description: `${operationName}: ${qty} ${item.unidade} de ${item.nome}. ${reason || 'Movimentação regular'}. O histórico não poderá ser apagado.`,
           confirmLabel: 'Registrar operação',
           variant: positive ? 'warning' : 'danger',
         }))
@@ -80,227 +123,298 @@ export function OperationsPage({
       setRequestId(crypto.randomUUID());
       setReason('');
       setNote('');
-      notify('Operação registrada de forma transacional.', 'success');
+      notify('Movimentação registrada no histórico.', 'success');
     });
   };
   return (
-    <div className="feature-stack">
-      {canEdit && items.some((i) => !i.ativo) && (
-        <section className="panel">
-          <h2>Materiais desativados</h2>
-          {items
-            .filter((i) => !i.ativo)
-            .map((i) => (
-              <div className="recipient-row" key={i.id}>
-                <span>{i.nome}</span>
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      if (
-                        !(await confirmAction({
-                          title: 'Reativar material?',
-                          description: `${i.nome} voltará ao cadastro ativo. Será necessário registrar uma nova conferência física do saldo.`,
-                          confirmLabel: 'Reativar',
-                        }))
-                      )
-                        return;
-                      const r = await supabase.rpc('reativar_insumo', { p_id: i.id });
-                      if (r.error) throw r.error;
-                      notify(
-                        'Material reativado. Confira o saldo antes do uso operacional.',
-                        'success',
-                      );
-                    })
-                  }
-                >
-                  Reativar material
-                </button>
-              </div>
-            ))}
+    <div className="feature-stack lot-workspace">
+      {showInactive && canEdit && (
+        <section className="panel" aria-labelledby="inactive-materials-title">
+          <h2 id="inactive-materials-title">Materiais desativados</h2>
+          {inactive.items.length === 0 && <p className="muted">Nenhum material desativado.</p>}
+          {inactive.items.map((i) => (
+            <div className="recipient-row" key={i.id}>
+              <span>{i.nome}</span>
+              <button
+                className="secondary"
+                  aria-label={`Reativar ${i.nome}`}
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    if (
+                      !(await confirmAction({
+                        title: 'Reativar material?',
+                        description: `${i.nome} voltará ao cadastro ativo. Será necessário registrar uma nova conferência física do saldo.`,
+                        confirmLabel: 'Reativar',
+                      }))
+                    )
+                      return;
+                    const r = await supabase.rpc('reativar_insumo', { p_id: i.id });
+                    if (r.error) throw r.error;
+                    notify(
+                      'Material reativado. Confira o saldo antes do uso operacional.',
+                      'success',
+                    );
+                  })
+                }
+              >
+                Reativar
+              </button>
+            </div>
+          ))}
+          <Pagination {...inactive.pagination} />
         </section>
       )}
 
-      <section className="panel">
-        <h2>Operações e ajustes por lote</h2>
-        <p className="muted">
-          Saídas usam primeiro o lote válido com menor validade (FEFO). Lotes vencidos ou bloqueados
-          só podem ter baixa por ajuste justificado. Quantidades são sempre positivas.
-        </p>
-        <form className="feature-form" onSubmit={submit}>
-          <label>
-            Material
-            <SearchableSelect
-              required
-              value={itemId}
-              onChange={(e) => {
-                setItemId(e.target.value);
-                const i = items.find((i) => i.id === e.target.value);
-                setCode(i?.codigo || '');
-                setControl(Boolean(i?.controla_lote));
-                setLotId('');
-                setRequestId(crypto.randomUUID());
-              }}
-            >
-              <option value="">Selecione</option>
-              {items
-                .filter((i) => i.ativo)
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.codigo ? i.codigo + ' · ' : ''}
-                    {i.nome} — saldo {i.saldo} {i.unidade}
-                  </option>
-                ))}
-            </SearchableSelect>
-          </label>
-          <label>
-            Operação
-            <SearchableSelect
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value);
-                setRequestId(crypto.randomUUID());
-              }}
-            >
-              <option value="entrada">Entrada</option>
-              <option value="saida">Saída</option>
-              {canEdit && (
-                <>
-                  <option value="ajuste_positivo">Ajuste positivo</option>
-                  <option value="ajuste_negativo">Ajuste negativo</option>
-                </>
-              )}
-            </SearchableSelect>
-          </label>
-          <div className="form-grid">
+      {canEdit && item?.ativo && (
+        <section className="panel lot-operation">
+          <h2>Corrigir saldo</h2>
+          <p className="muted">
+            Corrija diferenças na contagem, perdas ou descarte. O motivo fica no histórico.
+          </p>
+          <form className="feature-form lot-operation-form" onSubmit={submit}>
             <label>
-              Quantidade ({item?.unidade || 'unidade do item'})
-              <input
-                type="number"
-                required
-                min={1}
-                step={1}
-                value={qty}
+              O que você deseja registrar?
+              <SearchableSelect
+                value={type}
                 onChange={(e) => {
-                  setQty(Number(e.target.value));
+                  setType(e.target.value);
+                  setLotId('');
+                  setRequestId(crypto.randomUUID());
+                }}
+              >
+                <option value="ajuste_negativo">Reduzir o saldo (perda ou descarte)</option>
+                <option value="ajuste_positivo">Aumentar o saldo contado</option>
+              </SearchableSelect>
+            </label>
+            <div className="form-grid">
+              <label>
+                Quantidade ({item?.unidade || 'unidade do item'})
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  step={1}
+                  value={qty}
+                  onChange={(e) => {
+                    setQty(Number(e.target.value));
+                    setRequestId(crypto.randomUUID());
+                  }}
+                />
+              </label>
+              <label>
+                Data do movimento
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setRequestId(crypto.randomUUID());
+                  }}
+                />
+              </label>
+            </div>
+            <label>
+              Setor (opcional)
+              <input
+                list="catalog-setor"
+                aria-describedby="operation-sector-help"
+                maxLength={120}
+                value={sector}
+                onChange={(e) => {
+                  setSector(e.target.value);
+                  setRequestId(crypto.randomUUID());
+                }}
+              />
+              <span id="operation-sector-help" className="help-text">
+                Ex.: Sala de vacina.
+              </span>
+            </label>
+            <label>
+              Motivo do ajuste (obrigatório)
+              <input
+                required
+                minLength={3}
+                maxLength={1000}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
                   setRequestId(crypto.randomUUID());
                 }}
               />
             </label>
-            <label>
-              Data do movimento
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  setRequestId(crypto.randomUUID());
-                }}
-              />
-            </label>
-          </div>
-          <label>
-            Setor {type === 'saida' ? '(obrigatório)' : ''}
-            <input
-              list="catalog-setor"
-              aria-describedby="operation-sector-help"
-              required={type === 'saida'}
-              maxLength={120}
-              value={sector}
-              onChange={(e) => {
-                setSector(e.target.value);
-                setRequestId(crypto.randomUUID());
-              }}
-            />
-            <span id="operation-sector-help" className="help-text">
-              Informe o local da UBS que recebe ou utiliza o material, como Sala de vacina. Nas
-              saídas, o setor é obrigatório para identificar o destino e acompanhar o consumo.
-            </span>
-          </label>
-          <label>
-            Documento / motivo {type.startsWith('ajuste') ? '(obrigatório)' : ''}
-            <input
-              required={type.startsWith('ajuste')}
-              minLength={type.startsWith('ajuste') ? 3 : undefined}
-              maxLength={1000}
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value);
-                setRequestId(crypto.randomUUID());
-              }}
-            />
-          </label>
-          <label>
-            Observação
-            <textarea
-              maxLength={1000}
-              value={note}
-              onChange={(e) => {
-                setNote(e.target.value);
-                setRequestId(crypto.randomUUID());
-              }}
-            />
-          </label>
-          {item?.controla_lote &&
-            (positive ? (
-              <div className="form-grid">
+            <details className="operation-note">
+              <summary>Adicionar observação (opcional)</summary>
+              <label>
+                Observação
+                <textarea
+                  maxLength={1000}
+                  value={note}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    setRequestId(crypto.randomUUID());
+                  }}
+                />
+              </label>
+            </details>
+            {item?.controla_lote &&
+              (positive ? (
+                <div className="form-grid">
+                  <label>
+                    Número do lote
+                    <input
+                      required
+                      maxLength={120}
+                      value={number}
+                      onChange={(e) => {
+                        setNumber(e.target.value);
+                        setRequestId(crypto.randomUUID());
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Validade
+                    <input
+                      required
+                      type="date"
+                      value={expiry}
+                      onChange={(e) => {
+                        setExpiry(e.target.value);
+                        setRequestId(crypto.randomUUID());
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : (
                 <label>
-                  Número do lote
-                  <input
-                    required
-                    maxLength={120}
-                    value={number}
+                  Lote
+                  <SearchableSelect
+                    value={lotId}
                     onChange={(e) => {
-                      setNumber(e.target.value);
+                      setLotId(e.target.value);
                       setRequestId(crypto.randomUUID());
                     }}
-                  />
+                  >
+                    <option value="">Automático: lote disponível que vence primeiro</option>
+                    {lots
+                      .filter((l) => l.insumo_id === item.id && l.saldo > 0)
+                      .map((l) => (
+                        <option value={l.id} key={l.id}>
+                          Lote {l.numero} — vence em {formatDate(l.validade)} — {l.saldo}{' '}
+                          {item.unidade}
+                          {l.bloqueado ? ' (bloqueado)' : expired(l) ? ' (vencido)' : ''}
+                        </option>
+                      ))}
+                  </SearchableSelect>
+                </label>
+              ))}
+            {item?.controla_lote && !positive && (
+              <p className="help-text">
+                Para dar baixa em um lote vencido ou bloqueado, escolha o lote e informe o motivo do
+                descarte.
+              </p>
+            )}
+            <button className="primary" disabled={busy || !item}>
+              {busy ? 'Registrando…' : 'Revisar ajuste'}
+            </button>
+          </form>
+        </section>
+      )}
+      {canEdit && item?.ativo && !item.controla_lote && item.saldo > 0 && (
+        <details key={item.id} className="panel lot-admin">
+          <summary>Vincular saldo existente aos lotes</summary>
+          <p>
+            Confira as embalagens. A soma dos lotes deve ser igual a {item.saldo} {item.unidade}, o
+            saldo atual de {item.nome}.
+          </p>
+          <form
+            className="feature-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              const expiries = data.getAll('validade');
+              const quantities = data.getAll('quantidade');
+              const verifiedLots = data.getAll('numero').map((number, index) => ({
+                numero: String(number).trim(),
+                validade: String(expiries[index]),
+                quantidade: Number(quantities[index]),
+              }));
+              if (
+                verifiedLots.some((lot) => !lot.numero) ||
+                verifiedLots.reduce((total, lot) => total + lot.quantidade, 0) !== item.saldo
+              ) {
+                notify(
+                  'Preencha os números dos lotes e confira se a soma corresponde ao saldo atual.',
+                );
+                return;
+              }
+              void run(async () => {
+                if (
+                  !(await confirmAction({
+                    title: 'Ativar o controle por lote?',
+                    description: `O saldo de ${item.saldo} ${item.unidade} será distribuído pelos lotes conferidos.`,
+                    confirmLabel: 'Vincular lotes',
+                  }))
+                )
+                  return;
+                const result = await supabase.rpc('conciliar_lotes', {
+                  p_insumo_id: item.id,
+                  p_lotes: verifiedLots,
+                });
+                if (result.error) throw new Error(result.error.message);
+                setControl(true);
+                setReconcileRows(1);
+                notify('Lotes vinculados. O controle por lote está ativo.', 'success');
+              });
+            }}
+          >
+            {Array.from({ length: reconcileRows }, (_, index) => (
+              <fieldset key={index} className="form-grid" disabled={busy}>
+                <legend>Lote {index + 1}</legend>
+                <label>
+                  Número
+                  <input name="numero" required maxLength={120} />
                 </label>
                 <label>
                   Validade
-                  <input
-                    required
-                    type="date"
-                    value={expiry}
-                    onChange={(e) => {
-                      setExpiry(e.target.value);
-                      setRequestId(crypto.randomUUID());
-                    }}
-                  />
+                  <input name="validade" required type="date" />
                 </label>
-              </div>
-            ) : (
-              <label>
-                Lote
-                <SearchableSelect
-                  value={lotId}
-                  onChange={(e) => {
-                    setLotId(e.target.value);
-                    setRequestId(crypto.randomUUID());
-                  }}
-                >
-                  <option value="">Seleção automática FEFO</option>
-                  {lots
-                    .filter((l) => l.insumo_id === item.id && l.saldo > 0)
-                    .map((l) => (
-                      <option value={l.id} key={l.id}>
-                        {l.numero} · {l.validade} · saldo {l.saldo}
-                        {l.bloqueado ? ' · bloqueado' : ''}
-                      </option>
-                    ))}
-                </SearchableSelect>
-              </label>
+                <label>
+                  Quantidade
+                  <input name="quantidade" required type="number" min={1} step={1} />
+                </label>
+              </fieldset>
             ))}
-          <button className="primary" disabled={busy || !item}>
-            Revisar e registrar
-          </button>
-        </form>
-      </section>
-      {canEdit && item && (
-        <section className="panel">
-          <h2>Identificação e controle do material</h2>
+            <div className="feature-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || reconcileRows >= 200}
+                onClick={() => setReconcileRows(reconcileRows + 1)}
+              >
+                Adicionar outro lote
+              </button>
+              {reconcileRows > 1 && (
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => setReconcileRows(reconcileRows - 1)}
+                >
+                  Remover último lote
+                </button>
+              )}
+              <button className="primary" disabled={busy}>
+                Conferir e vincular lotes
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+      {canEdit && item?.ativo && (
+        <details className="panel lot-admin">
+          <summary>Configurar código e controle por lote</summary>
           <p className="muted">
             Ativar controle por lote exige saldo conciliado. Não são gerados lotes ou saldos
             fictícios.
@@ -341,6 +455,7 @@ export function OperationsPage({
               <input
                 type="checkbox"
                 checked={control}
+                disabled={!item.controla_lote && item.saldo > 0}
                 onChange={(e) => setControl(e.target.checked)}
               />{' '}
               Exigir lote e validade nas entradas e rastrear as saídas
@@ -349,11 +464,11 @@ export function OperationsPage({
               Salvar identificação
             </button>
           </form>
-        </section>
+        </details>
       )}
-      {canEdit && item && (
-        <section className="panel">
-          <h2>Conferência física do saldo</h2>
+      {canEdit && item?.ativo && (
+        <details className="panel lot-admin">
+          <summary>Confirmar contagem física do material</summary>
           <p>
             Saldo registrado: {item.saldo} {item.unidade}. Se houver divergência, registre primeiro
             um ajuste justificado.
@@ -392,69 +507,141 @@ export function OperationsPage({
               Registrar conferência
             </button>
           </form>
-        </section>
+        </details>
       )}
-      <section className="panel">
-        <h2>Lotes e validades</h2>
-        <div className="notification-list">
-          {lots.map((l) => (
-            <article className="notification-card" key={l.id}>
-              <strong>
-                {items.find((i) => i.id === l.insumo_id)?.nome} · Lote {l.numero}
-              </strong>
-              <p>
-                Validade: {l.validade || 'não informada'} · Saldo: {l.saldo} ·{' '}
-                {l.bloqueado ? 'Bloqueado' : 'Não bloqueado'}
+      {!item && !showInactive && (
+        <section className="panel lot-consultation" aria-label="Lista de lotes">
+          {lots.length > 0 && (
+            <>
+              <div className="lot-consultation-controls">
+                <div className="desk-filters lot-filters" aria-label="Filtrar lotes">
+                  {(
+                    [
+                      ['all', 'Todos'],
+                      ['expiring', 'A vencer'],
+                      ['expired', 'Vencidos'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-pressed={lotFilter === value}
+                      onClick={() => {
+                        setLotFilter(value);
+                        setLotPage(1);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="help-text" role="status">
+                {filteredLots.length}{' '}
+                {filteredLots.length === 1 ? 'lote encontrado' : 'lotes encontrados'}. Ordem: os que
+                vencem primeiro.
               </p>
-              {canEdit && (
-                <form
-                  className="feature-actions"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const form = e.currentTarget;
-                    const value = String(new FormData(form).get('reason') || '');
-                    void run(async () => {
-                      if (
-                        !(await confirmAction({
-                          title: l.bloqueado ? 'Desbloquear lote?' : 'Bloquear lote?',
-                          description: `Lote ${l.numero}: ${value}. O bloqueio impede saídas para consumo.`,
-                          confirmLabel: 'Confirmar',
-                          variant: 'danger',
-                        }))
-                      )
-                        return;
-                      const r = await supabase.rpc('bloquear_lote', {
-                        p_id: l.id,
-                        p_bloqueado: !l.bloqueado,
-                        p_motivo: value,
-                      });
-                      if (r.error) throw r.error;
-                      notify('Situação do lote atualizada.', 'success');
-                    });
+            </>
+          )}
+          {filteredLots.length > 0 && (
+            <div className="table-wrap lot-consultation-table">
+              <table role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    {['Material', 'Código', 'Lote', 'Validade', 'Saldo', 'Situação'].map(
+                      (label) => (
+                        <th key={label} scope="col">
+                          {label}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {filteredLots
+                    .slice((currentLotPage - 1) * lotPageSize, currentLotPage * lotPageSize)
+                    .map((lot) => {
+                      const material = items.find((item) => item.id === lot.insumo_id);
+                      const status = lotStatus(lot, today);
+                      return (
+                        <tr role="row" key={lot.id}>
+                          <td role="cell" data-label="Material">
+                            {material?.nome ?? 'Material indisponível'}
+                          </td>
+                          <td role="cell" data-label="Código">
+                            {material?.codigo || '—'}
+                          </td>
+                          <td role="cell" data-label="Lote">
+                            {material && onInspect ? (
+                              <button
+                                type="button"
+                                className="material-name-link"
+                                onClick={() => onInspect(material, lot.id)}
+                                aria-label={'Ver lote ' + lot.numero + ' de ' + material.nome}
+                              >
+                                {lot.numero}
+                              </button>
+                            ) : (
+                              lot.numero
+                            )}
+                          </td>
+                          <td role="cell" data-label="Validade">
+                            {formatDate(lot.validade)}
+                            {lot.validade && (
+                              <div className="help-text">{lotExpiryLabel(lot.validade, today)}</div>
+                            )}
+                          </td>
+                          <td role="cell" data-label="Saldo">
+                            {lot.saldo} {material?.unidade}
+                          </td>
+                          <td role="cell" data-label="Situação">
+                            {lotExpiring(lot, today, expiryWindow) ? 'A vencer' : status}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!filteredLots.length && (
+            <div className="lot-empty">
+              <h3>
+                {lots.length ? 'Nenhum lote corresponde ao filtro' : 'Nenhum lote cadastrado'}
+              </h3>
+              <p>
+                {lots.length
+                  ? 'Tente outro nome ou selecione Todos.'
+                  : hasTrackedMaterials
+                    ? 'Registre a entrada de um material com controle por lote para informar o número e a validade da embalagem.'
+                    : 'Os materiais desta unidade ainda não usam controle por lote. Eles podem ter saldo registrado diretamente no estoque.'}
+              </p>
+              {lots.length ? (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    onClearLotSearch?.();
+                    setLotFilter('all');
+                    setLotPage(1);
                   }}
                 >
-                  <input
-                    name="reason"
-                    aria-label={'Motivo para alterar lote ' + l.numero}
-                    placeholder="Motivo da alteração"
-                    required
-                    minLength={3}
-                  />
-                  <button className="secondary" disabled={busy}>
-                    {l.bloqueado ? 'Desbloquear' : 'Bloquear'}
-                  </button>
-                </form>
+                  Limpar filtros
+                </button>
+              ) : (
+                <p>
+                  {hasTrackedMaterials
+                    ? 'Use Registrar movimentação na barra superior para receber um lote.'
+                    : 'Para ativar o controle, abra o material em Materiais e escolha Corrigir saldo.'}
+                </p>
               )}
-            </article>
-          ))}
-        </div>
-        {!lots.length && (
-          <p>
-            Nenhum lote registrado. Habilite o controle em um material conciliado e registre uma
-            entrada.
-          </p>
-        )}
-      </section>
+            </div>
+          )}
+          {lotPages > 1 && (
+            <Pagination current={currentLotPage} total={lotPages} onChange={setLotPage} />
+          )}
+        </section>
+      )}
     </div>
   );
 }

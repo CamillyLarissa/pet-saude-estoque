@@ -1,3 +1,11 @@
+import { withReadTimeout } from './lib/withReadTimeout';
+import { lotExpiring, lotStatus, todayInFortaleza } from './domain/dates';
+import { usePageSize } from './lib/usePageSize';
+import { MaterialDetailsDialog } from './components/MaterialDetailsDialog';
+import type { MaterialSection } from './components/MaterialDetailsDialog';
+import { StockWorkspace } from './components/StockWorkspace';
+import { UsageGuide } from './components/UsageGuide';
+import { UsageTour } from './components/UsageTour';
 import conectaSaudeLogo from './assets/logo.png';
 import { SearchableSelect } from './components/SearchableSelect';
 import { CatalogDatalists, CatalogSettings } from './features/admin/CatalogSettings';
@@ -6,21 +14,19 @@ import { OperationsPage } from './features/operations/OperationsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { ReplenishmentsPage, UsersPage } from './features/admin/ManagementPages';
 import { AlertsPage } from './features/alerts/AlertsPage';
+import { alertsService } from './features/alerts/service';
 import { useAlerts } from './features/alerts/useAlerts';
 import { LoginScreen } from './components/LoginScreen';
 import { useActionDialog } from './components/ActionDialogProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  Bell,
-  Settings,
   Archive,
+  Bell,
+  BookOpen,
+  ChartNoAxesColumn,
+  Settings,
   ArrowDownLeft,
-  ArrowUpRight,
-  Boxes,
-  CheckCircle2,
-  ChevronRight,
-  HelpCircle,
   History,
   MoreHorizontal,
   RefreshCw,
@@ -38,63 +44,75 @@ import {
   X,
   Home,
 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Item, ItemInput, Lot, Movement, Profile } from './domain/types';
 import { inventory } from './lib/inventory';
 import { isConfigured, supabase } from './lib/client';
-import { Metric } from './components/Metric';
 import { ItemList } from './components/ItemList';
 import { Pagination } from './components/Pagination';
-import { getStockStatus } from './domain/stock';
+import { getUsableStockStatus } from './domain/stock';
 
 type Page =
   | 'Início'
-  | 'Insumos'
+  | 'Materiais'
   | 'Movimentações'
-  | 'Lotes e validades'
   | 'Relatórios'
   | 'Usuários'
   | 'Notificações'
   | 'Demonstração de alertas'
   | 'Configurações'
-  | 'Reposições';
+  | 'Reposições'
+  | 'Guia de uso';
 const MENU: [Page, typeof LayoutDashboard][] = [
   ['Início', Home],
-  ['Insumos', Package],
+  ['Materiais', Package],
   ['Movimentações', ArrowDownLeft],
-  ['Lotes e validades', Archive],
-  ['Relatórios', ClipboardList],
   ['Reposições', PackagePlus],
+  ['Relatórios', ClipboardList],
   ['Configurações', Settings],
+  ['Guia de uso', BookOpen],
 ];
+const movementLabels: Record<Movement['tipo'], string> = {
+  entrada: 'Entrada',
+  saida: 'Saída',
+  ajuste_positivo: 'Ajuste positivo',
+  ajuste_negativo: 'Ajuste negativo',
+};
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 function App() {
   // Acesso, navegação e dados carregados.
   const [session, setSession] = useState<boolean | null>(null);
   const [userId, setUserId] = useState('');
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loadedProfile, setProfile] = useState<Profile | null>(null);
+  const [profileError, setProfileError] = useState('');
+  const [sessionError, setSessionError] = useState(false);
+  const [accessRetry, setAccessRetry] = useState(0);
+  const refreshGeneration = useRef(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [page, setPage] = useState<Page>('Início');
+  const [tourOpen, setTourOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [summary, setSummary] = useState<{
-    series: { mes: string; entradas: number; saidas: number }[];
-    consumo: {
-      id: string;
-      nome: string;
-      unidade: string;
-      media_diaria: number;
-      cobertura_dias: number | null;
-    }[];
-    janela_dias: number;
-  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<
+    'catalog' | 'alerts' | 'consumption' | 'inactive'
+  >('catalog');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('Todos');
+  const [materialDetails, setMaterialDetails] = useState<{
+    id: string;
+    section: MaterialSection;
+    lotId?: string;
+    alertId?: string;
+    initialCount?: boolean;
+    openAdjustment?: boolean;
+  } | null>(null);
+  const inspectMaterial = (item: Item, section: MaterialSection = 'resumo') =>
+    setMaterialDetails({ id: item.id, section });
   const [modal, setModal] = useState<'produto' | 'movimento' | null>(null);
   const [edit, setEdit] = useState<Item | null>(null);
   // Campos dos formulários de material e movimentação.
@@ -104,16 +122,35 @@ function App() {
   const [minimo, setMinimo] = useState(5);
   const [minimumUnknown, setMinimumUnknown] = useState(false);
   const [itemId, setItemId] = useState('');
+  const [receipt, setReceipt] = useState<{ id: string; itemId: string; remaining: number }>();
   const [tipo, setTipo] = useState<'entrada' | 'saida'>('saida');
+  const [lotNumber, setLotNumber] = useState('');
+  const [lotExpiry, setLotExpiry] = useState('');
+  const [outgoingLot, setOutgoingLot] = useState('');
   const [quantidade, setQuantidade] = useState(1);
-  const [setor, setSetor] = useState('Sala de curativo');
+  const [setor, setSetor] = useState('');
+  const [movementDate, setMovementDate] = useState('');
+  const [movementDocument, setMovementDocument] = useState('');
+  const [authorNames, setAuthorNames] = useState<Record<string, string>>({});
+  const [expiryWindow, setExpiryWindow] = useState(30);
+  const [movementSeries, setMovementSeries] = useState<
+    { mes: string; entradas: number; saidas: number }[] | null
+  >(null);
   const [observacao, setObservacao] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [listPage, setListPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
+  const [historyItemId, setHistoryItemId] = useState('');
+  const [historyFilters, setHistoryFilters] = useState({
+    start: '',
+    end: '',
+    type: '',
+    sector: '',
+  });
+  const [replenishmentVersion, setReplenishmentVersion] = useState(0);
   const [replenishmentSeed, setReplenishmentSeed] = useState<
-    { item: string; alert: string } | undefined
+    { item: string; alert: string | null } | undefined
   >();
   // Referências para navegação por teclado e restauração de foco.
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -124,15 +161,36 @@ function App() {
   const { notify, confirmAction } = useActionDialog();
   const formSnapshot = useRef('');
   const actionLock = useRef(false);
-  const { alerts, reload: reloadAlerts } = useAlerts(Boolean(profile?.ativo));
-  const navigate = (next: Page) => {
+  const profile = loadedProfile?.id === userId ? loadedProfile : null;
+  const { alerts, error: alertsError, reload: reloadAlerts } = useAlerts(Boolean(profile?.ativo));
+  const [materialsWithReceipts, setMaterialsWithReceipts] = useState<ReadonlySet<string>>();
+  const [lotQuery, setLotQuery] = useState('');
+  const [materialsView, setMaterialsView] = useState<'catalog' | 'lots'>('catalog');
+  const [initialLotFilter, setInitialLotFilter] = useState<'all' | 'expiring' | 'expired'>('all');
+  const navigate = (next: Page, focusHeading = true) => {
+    setMaterialsView('catalog');
+    setHistoryItemId('');
+    setHistoryPage(1);
     setPage(next);
     setMenu(false);
     requestAnimationFrame(() => {
-      headingRef.current?.focus();
+      if (focusHeading) headingRef.current?.focus();
       window.scrollTo({ top: 0, behavior: 'instant' });
     });
   };
+  const renderNavItem = (name: Page, Icon: typeof LayoutDashboard) => (
+    <button
+      key={name}
+      type="button"
+      onClick={() => navigate(name)}
+      aria-current={page === name ? 'page' : undefined}
+      className={'nav ' + (page === name ? 'selected' : '')}
+      title={name}
+    >
+      <Icon size={22} aria-hidden="true" />
+      <span className="nav-label">{name}</span>
+    </button>
+  );
   const closeModal = async () => {
     if (saving || actionLock.current) return;
     actionLock.current = true;
@@ -140,7 +198,18 @@ function App() {
       const current = JSON.stringify(
         modal === 'produto'
           ? [nome, categoria, unidade, minimumUnknown ? null : minimo]
-          : [itemId, tipo, quantidade, setor, observacao],
+          : [
+              itemId,
+              tipo,
+              quantidade,
+              setor,
+              observacao,
+              lotNumber,
+              lotExpiry,
+              outgoingLot,
+              movementDate,
+              movementDocument,
+            ],
       );
       if (current !== formSnapshot.current) {
         const confirmed = await confirmAction({
@@ -153,6 +222,7 @@ function App() {
         if (!confirmed) return;
       }
       setModal(null);
+      return true;
     } finally {
       actionLock.current = false;
     }
@@ -212,65 +282,118 @@ function App() {
     };
   }, [menu, session, profile?.ativo]);
   // Carregamento da sessão, do perfil e das informações de estoque.
-  const refresh = useCallback(
-    async (showSuccess = false) => {
-      setLoading(true);
-      try {
-        const [a, b, c, d] = await Promise.all([
+  const refresh = useCallback(async () => {
+    const generation = ++refreshGeneration.current;
+    setLoading(true);
+    try {
+      const [a, b, c, authors, settings, summary, receipts] = await withReadTimeout(
+        Promise.all([
           inventory.listItems(),
           inventory.listMovements(),
           inventory.listLots(),
+          supabase.rpc('listar_responsaveis'),
+          alertsService.settings(),
           inventory.summary(),
-        ]);
-        if (a.error) throw a.error;
-        if (b.error) throw b.error;
-        if (c.error) throw c.error;
-        setSummary(d.error ? null : d.data);
-        setItems(a.data || []);
-        setMovements(b.data || []);
-        setLots(c.data || []);
-        await reloadAlerts();
-        if (showSuccess) notify('As informações do estoque foram atualizadas.', 'success');
-      } catch (e) {
-        notify('Falha ao carregar: ' + errorMessage(e));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [notify, reloadAlerts],
-  );
+          supabase.rpc('materiais_com_entrada'),
+        ]),
+      );
+      if (generation !== refreshGeneration.current) return;
+      if (a.error) throw a.error;
+      if (b.error) throw b.error;
+      if (c.error) throw c.error;
+      setItems(a.data || []);
+      setMovements(b.data || []);
+      setLots(c.data || []);
+      setMovementSeries(summary.data?.series ?? null);
+      setMaterialsWithReceipts(Array.isArray(receipts.data) ? new Set(receipts.data) : undefined);
+      if (authors.data)
+        setAuthorNames(
+          Object.fromEntries(
+            authors.data
+              .filter(
+                (author: { nome: string }) => author.nome.trim() && !author.nome.includes('@'),
+              )
+              .map((author: { id: string; nome: string }) => [author.id, author.nome]),
+          ),
+        );
+      if (settings.data?.validade_dias?.length)
+        setExpiryWindow(Math.max(...settings.data.validade_dias));
+      void reloadAlerts();
+      setLoadFailed(false);
+    } catch (e) {
+      if (generation !== refreshGeneration.current) return;
+      setLoadFailed(true);
+      notify('Falha ao carregar: ' + errorMessage(e));
+    } finally {
+      if (generation === refreshGeneration.current) setLoading(false);
+    }
+  }, [notify, reloadAlerts]);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(!!data.session);
-      setUserId(data.session?.user.id || '');
-    });
+    let active = true;
+    let authEventReceived = false;
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, s) => {
+      if (!active) return;
+      authEventReceived = true;
+      setSessionError(false);
       setSession(!!s);
       setUserId(s?.user.id || '');
     });
-    return () => subscription.unsubscribe();
-  }, []);
+    void (async () => {
+      try {
+        const { data, error } = await withReadTimeout(supabase.auth.getSession());
+        if (!active || authEventReceived) return;
+        if (error) throw error;
+        setSessionError(false);
+        setSession(Boolean(data.session));
+        setUserId(data.session?.user.id || '');
+      } catch {
+        if (active && !authEventReceived) setSessionError(true);
+      }
+    })();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [accessRetry]);
   useEffect(() => {
+    setProfileError('');
     if (!userId) {
       setProfile(null);
       setItems([]);
       return;
     }
-    supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single()
-      .then(({ data, error }) => {
-        if (error) notify('Seu perfil ainda não está disponível.');
-        setProfile(data ?? null);
-      });
-  }, [userId, notify]);
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await withReadTimeout(
+          supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        );
+        if (!active) return;
+        if (error) throw error;
+        if (data) setProfile(data);
+        else setProfileError('Seu perfil ainda não está disponível.');
+      } catch {
+        if (active) setProfileError('Não foi possível carregar seu perfil.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [userId, accessRetry]);
   useEffect(() => {
-    if (profile?.ativo) void refresh();
-  }, [profile?.ativo, refresh]);
+    if (!profile?.ativo) return;
+    void refresh();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      refreshGeneration.current++;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [profile?.id, profile?.ativo, refresh]);
   // Filtros, paginação e indicadores derivados dos dados.
   const canEdit = Boolean(
     profile?.ativo && (profile.papel === 'admin' || profile.papel === 'estoquista'),
@@ -281,40 +404,87 @@ function App() {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
+  const today = todayInFortaleza();
+  const usableBalance = new Map<string, number>();
+  for (const lot of lots) {
+    if (lotStatus(lot, today) === 'Disponível') {
+      usableBalance.set(lot.insumo_id, (usableBalance.get(lot.insumo_id) ?? 0) + lot.saldo);
+    }
+  }
+  const searchingLots = page === 'Materiais' && materialsView === 'lots';
   const filtered = active.filter(
     (i) =>
       normalize(i.nome + ' ' + i.categoria).includes(normalize(search.trim())) &&
-      (filter === 'Todos' || getStockStatus(i) === filter),
+      (filter === 'Todos' ||
+        (filter === 'Prioridades'
+          ? [
+              'Crítico',
+              'Zerado',
+              'Aguardando primeira entrada',
+              'Sem saldo para retirada',
+            ].includes(
+              getUsableStockStatus(
+                i,
+                usableBalance.get(i.id) ?? 0,
+                materialsWithReceipts?.has(i.id),
+              ),
+            )
+          : getUsableStockStatus(
+              i,
+              usableBalance.get(i.id) ?? 0,
+              materialsWithReceipts?.has(i.id),
+            ) === filter)),
   );
-  const totalPages = Math.max(1, Math.ceil(filtered.length / 10));
+  const tablePageSize = usePageSize(5, 1);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / tablePageSize));
   const currentListPage = Math.min(listPage, totalPages);
-  const historyPages = Math.max(1, Math.ceil(movements.length / 10));
+  const historyItem = items.find((item) => item.id === historyItemId);
+  const historySectors = [...new Set(movements.map(({ setor }) => setor).filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b, 'pt-BR'),
+  );
+  const historyRows = movements.filter((movement) => {
+    const date = movement.data_movimento || todayInFortaleza(new Date(movement.criado_em));
+    return (
+      (!historyItemId || movement.insumo_id === historyItemId) &&
+      (!historyFilters.start || date >= historyFilters.start) &&
+      (!historyFilters.end || date <= historyFilters.end) &&
+      (!historyFilters.type || movement.tipo === historyFilters.type) &&
+      (!historyFilters.sector || movement.setor === historyFilters.sector)
+    );
+  });
+  const updateHistoryFilter = (key: keyof typeof historyFilters, value: string) => {
+    setHistoryFilters((current) => ({ ...current, [key]: value }));
+    setHistoryPage(1);
+  };
+  const historyPages = Math.max(1, Math.ceil(historyRows.length / tablePageSize));
   const currentHistoryPage = Math.min(historyPage, historyPages);
   const selectedItem = active.find((i) => i.id === itemId);
-  const insufficient = tipo === 'saida' && Boolean(selectedItem && quantidade > selectedItem.saldo);
-  const critical = active.filter((i) => getStockStatus(i) === 'Crítico').length;
-  const empty = active.filter((i) => getStockStatus(i) === 'Zerado').length;
-  const normal = active.filter((i) => getStockStatus(i) === 'Normal').length;
-  const monthData = summary
-    ? summary.series.map((m) => ({
-        name: new Date(m.mes + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }),
-        entradas: m.entradas,
-        saidas: m.saidas,
-      }))
-    : Array.from({ length: 6 }, (_, index) => {
-        const d = new Date();
-        d.setDate(1);
-        d.setMonth(d.getMonth() - 5 + index);
-        const records = movements.filter((m) => {
-          const date = new Date(m.criado_em);
-          return date.getFullYear() === d.getFullYear() && date.getMonth() === d.getMonth();
-        });
-        return {
-          name: d.toLocaleDateString('pt-BR', { month: 'short' }),
-          entradas: records.filter((m) => m.tipo === 'entrada').length,
-          saidas: records.filter((m) => m.tipo === 'saida').length,
-        };
-      });
+  const withdrawalLots = selectedItem?.controla_lote
+    ? lots
+        .filter((lot) => lot.insumo_id === selectedItem.id)
+        .sort((a, b) => (a.validade ?? '9999').localeCompare(b.validade ?? '9999'))
+    : [];
+  const eligibleLots = withdrawalLots.filter((lot) => lotStatus(lot, today) === 'Disponível');
+  const preferredLot = eligibleLots.find((lot) => lot.id === outgoingLot) ?? eligibleLots[0];
+  const totalAvailable = eligibleLots.reduce((total, lot) => total + lot.saldo, 0);
+  const canUseMultipleLots =
+    quantidade > (preferredLot?.saldo ?? 0) && quantidade <= totalAvailable;
+  const usingMultipleLots = outgoingLot === 'auto' && canUseMultipleLots;
+  const withdrawalLotId = usingMultipleLots ? '' : (preferredLot?.id ?? '');
+  const available = selectedItem?.controla_lote
+    ? usingMultipleLots
+      ? totalAvailable
+      : (preferredLot?.saldo ?? 0)
+    : (selectedItem?.saldo ?? 0);
+  const needsLot = Boolean(selectedItem?.controla_lote && tipo === 'entrada');
+  const missingLot = needsLot && (!lotNumber.trim() || !lotExpiry);
+  const needsLotSetup = Boolean(selectedItem && !selectedItem.controla_lote);
+  const missingSector = tipo === 'saida' && !setor.trim();
+  const insufficient = tipo === 'saida' && Boolean(selectedItem && quantidade > available);
+  const withdrawalBalance = available - quantidade;
+  const withdrawalBalanceLabel = withdrawalLotId
+    ? 'Restará neste lote'
+    : 'Restará disponível para retirada';
   // Abertura de formulários e operações iniciadas pelo usuário.
   const openItem = (i?: Item) => {
     setEdit(i || null);
@@ -328,21 +498,37 @@ function App() {
       i?.categoria || 'Proteção individual',
       i?.unidade || 'caixas',
       i ? i.estoque_minimo : 5,
+      false,
     ]);
     setModal('produto');
   };
-  const openMovement = (type: 'entrada' | 'saida' = 'saida') => {
-    setItemId(active[0]?.id || '');
+  const openMovement = (type: 'entrada' | 'saida', materialId = '', request?: typeof receipt) => {
+    setReceipt(request);
+    setMaterialDetails(null);
+    setItemId(materialId);
     setTipo(type);
-    setQuantidade(1);
-    setSetor('Sala de curativo');
+    setQuantidade(request?.remaining ?? 1);
+    setSetor('');
+    const date = todayInFortaleza();
+    setMovementDate(date);
+    setMovementDocument('');
     setObservacao('');
     setPendingId(null);
-    formSnapshot.current = JSON.stringify([active[0]?.id || '', type, 1, 'Sala de curativo', '']);
-    if (active[0]?.controla_lote) {
-      navigate('Lotes e validades');
-      return;
-    }
+    setLotNumber('');
+    setLotExpiry('');
+    setOutgoingLot('');
+    formSnapshot.current = JSON.stringify([
+      materialId,
+      type,
+      request?.remaining ?? 1,
+      '',
+      '',
+      '',
+      '',
+      '',
+      date,
+      '',
+    ]);
     setModal('movimento');
   };
   const login = async (e: FormEvent) => {
@@ -382,19 +568,28 @@ function App() {
         unidade: unidade.trim(),
         estoque_minimo: minimumUnknown ? null : minimo,
       };
-      const { error } = edit
+      const { data, error } = edit
         ? await inventory.editItem(edit.id, payload)
-        : await inventory.createItem(payload);
+        : await inventory.createItem(payload, true);
       if (error) notify('Não foi possível salvar: ' + error.message);
       else {
         setModal(null);
         notify(
-          edit
-            ? 'Alterações do material salvas com sucesso.'
-            : 'Material cadastrado com sucesso. Registre uma entrada para abastecer o estoque.',
+          edit ? 'Alterações do material salvas com sucesso.' : 'Material cadastrado com sucesso.',
           'success',
         );
-        void refresh();
+        await refresh();
+        if (
+          !edit &&
+          data &&
+          (await confirmAction({
+            title: 'Registrar contagem inicial?',
+            description:
+              'Informe a quantidade que já existe na unidade. Você também pode fazer isso depois nos detalhes do insumo.',
+            confirmLabel: 'Registrar contagem inicial',
+          }))
+        )
+          setMaterialDetails({ id: data.id, section: 'resumo', initialCount: true });
       }
     } catch (e) {
       notify('Não foi possível salvar: ' + errorMessage(e));
@@ -418,6 +613,7 @@ function App() {
       const { error } = await inventory.deactivate(item.id);
       if (error) notify('Não foi possível desativar: ' + error.message);
       else {
+        setMaterialDetails(null);
         notify(`O material “${item.nome}” foi desativado. O histórico foi preservado.`, 'success');
         void refresh();
       }
@@ -433,26 +629,25 @@ function App() {
     if (
       actionLock.current ||
       !selectedItem ||
+      needsLotSetup ||
+      missingLot ||
+      missingSector ||
       insufficient ||
       !Number.isInteger(quantidade) ||
-      quantidade < 1
+      quantidade < 1 ||
+      (receipt && quantidade > receipt.remaining)
     )
       return;
     actionLock.current = true;
     try {
-      if (selectedItem.controla_lote) {
-        setModal(null);
-        navigate('Lotes e validades');
-        notify('Use o formulário de operações por lote para este material.', 'info');
-        return;
-      }
       const outgoing = tipo === 'saida';
-      const balance = outgoing ? selectedItem.saldo - quantidade : selectedItem.saldo + quantidade;
+      const balance = outgoing ? withdrawalBalance : selectedItem.saldo + quantidade;
+      const balanceLabel = outgoing ? withdrawalBalanceLabel : 'Saldo registrado após a entrada';
       const confirmed = await confirmAction({
         title: outgoing
           ? 'Tem certeza que deseja registrar esta saída?'
           : 'Confirmar recebimento de materiais?',
-        description: `${outgoing ? 'Serão retiradas' : 'Serão adicionadas'} ${quantidade} ${selectedItem.unidade} de “${selectedItem.nome}”. Setor: ${setor.trim() || 'não informado'}. O saldo passará de ${selectedItem.saldo} para ${balance} ${selectedItem.unidade}. Esta movimentação ficará registrada no histórico.`,
+        description: `${outgoing ? 'Serão retiradas' : 'Serão adicionadas'} ${quantidade} ${selectedItem.unidade} de “${selectedItem.nome}”. Setor: ${setor.trim() || 'não informado'}. ${balanceLabel}: ${balance} ${selectedItem.unidade}.${needsLot ? ` Lote ${lotNumber.trim()}, validade ${lotExpiry.split('-').reverse().join('/')}.` : ''}`,
         confirmLabel: outgoing ? 'Sim, registrar saída' : 'Sim, registrar entrada',
         variant: outgoing && balance === 0 ? 'danger' : 'warning',
       });
@@ -467,11 +662,22 @@ function App() {
         qty: quantidade,
         sector: setor,
         note: observacao,
+        date: movementDate,
+        document: movementDocument.trim(),
+        replenishmentId: receipt?.id,
+        lot: selectedItem.controla_lote
+          ? {
+              number: needsLot ? lotNumber.trim() : null,
+              expiry: needsLot ? lotExpiry : null,
+              id: outgoing ? withdrawalLotId || null : null,
+            }
+          : undefined,
       });
       if (error) notify('Movimentação não concluída: ' + error.message);
       else {
         setModal(null);
         setPendingId(null);
+        if (receipt) setReplenishmentVersion((version) => version + 1);
         notify(
           tipo === 'entrada' ? 'Entrada registrada com sucesso.' : 'Saída registrada com sucesso.',
           'success',
@@ -509,16 +715,16 @@ function App() {
     }
   };
   const descriptions: Record<Page, string> = {
-    Início: 'Confira os materiais disponíveis e o que precisa de reposição.',
-    Insumos: 'Busque um material para consultar a quantidade e a situação do estoque.',
+    Início: '',
+    Materiais: 'Busque um material para consultar a quantidade e a situação do estoque.',
     Movimentações: 'Acompanhe o recebimento e a retirada dos materiais da unidade.',
-    'Lotes e validades': 'Confira a validade na embalagem antes de utilizar os materiais.',
     Relatórios: 'Consulte o resumo dos registros disponíveis no sistema.',
     Usuários: 'Sua conta, segurança e atividades recentes.',
-    Notificações: 'Alertas, providências e histórico de resolução.',
+    Notificações: '',
     'Demonstração de alertas': 'Simule alarmes sem modificar o estoque operacional.',
-    Configurações: 'Organize as listas da UBS e defina quando os alarmes devem aparecer.',
-    Reposições: 'Acompanhe materiais para reposição e as providências da equipe.',
+    Configurações: '',
+    Reposições: '',
+    'Guia de uso': 'Siga as setas para conhecer as telas do estoque.',
   };
   // Estados de configuração e acesso anteriores à interface principal.
   if (!isConfigured)
@@ -535,7 +741,33 @@ function App() {
         </div>
       </div>
     );
-  if (session === null)
+  if (sessionError || (session && !profile && profileError))
+    return (
+      <div className="auth">
+        <div className="auth-box">
+          <h1>Não foi possível carregar seu acesso</h1>
+          <p role="alert">
+            {sessionError ? 'Verifique a conexão e tente novamente.' : profileError}
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              setSessionError(false);
+              setProfileError('');
+              setAccessRetry((retry) => retry + 1);
+            }}
+          >
+            Tentar novamente
+          </button>
+          {session && (
+            <button className="secondary" onClick={() => void signOut()}>
+              Sair
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  if (session === null || (session && !profile))
     return (
       <div className="center" role="status">
         <RefreshCw className="spin" aria-hidden="true" />
@@ -571,8 +803,10 @@ function App() {
         </div>
       </div>
     );
+  const profileName = profile.nome.trim();
+  const displayName = profileName && !profileName.includes('@') ? profileName : 'Minha conta';
   return (
-    <div className="shell">
+    <div inert={tourOpen} className={'shell' + (page === 'Início' ? ' home-page' : '')}>
       <CatalogDatalists />
       <a className="skip-link" href="#main-content">
         Ir para o conteúdo
@@ -585,15 +819,9 @@ function App() {
         className={'sidebar ' + (menu ? 'open' : '')}
       >
         <div className="brand">
-          <img
-            className="stock-brand-icon"
-            src={conectaSaudeLogo}
-            alt="Conecta Saúde"
-            width="48"
-            height="48"
-          />
+          <img className="stock-brand-icon" src={conectaSaudeLogo} alt="" width="48" height="48" />
           <div className="brand-description">
-            <strong>Gestão de estoque</strong>
+            <strong>Estoque</strong>
           </div>
         </div>
         <button
@@ -608,25 +836,46 @@ function App() {
         >
           <X size={24} aria-hidden="true" />
         </button>
-        {MENU.filter(
-          ([name]) =>
-            profile.papel === 'admin' ||
-            !['Demonstração de alertas', 'Configurações'].includes(name),
-        ).map(([name, Icon]) => (
-          <button
-            key={name}
-            onClick={() => navigate(name)}
-            aria-current={page === name ? 'page' : undefined}
-            className={'nav ' + (page === name ? 'selected' : '')}
-            title={name}
-            aria-label={name}
-          >
-            <Icon size={22} aria-hidden="true" />
-            <span className="nav-label">{name}</span>
-          </button>
-        ))}
+
+        <nav className="sidebar-navigation" aria-label="Navegação principal">
+          {MENU.filter(([name]) => name !== 'Configurações' || canEdit).map(([name, Icon]) =>
+            renderNavItem(name, Icon),
+          )}
+        </nav>
         <div className="sidebar-foot">
-          <button type="button" className="sidebar-signout" title="Sair da conta" aria-label="Sair da conta" onClick={() => void signOut()}>
+          <button
+            type="button"
+            className="sidebar-account"
+            onClick={() => navigate('Usuários')}
+            aria-label={displayName}
+            title="Minha conta"
+          >
+            <span className="user-avatar" aria-hidden="true">
+              <UserRound size={20} />
+            </span>
+            <span className="user-details">
+              <strong>{displayName}</strong>
+              <small>
+                {profile.papel === 'admin'
+                  ? 'Administrador'
+                  : profile.papel === 'estoquista'
+                    ? 'Responsável pelo estoque'
+                    : 'Profissional de saúde'}
+              </small>
+            </span>
+          </button>
+          <p>
+            Precisa de acesso ou ajuda?
+            <br />
+            Fale com o responsável da unidade.
+          </p>
+          <button
+            type="button"
+            className="sidebar-signout"
+            title="Sair da conta"
+            aria-label="Sair da conta"
+            onClick={() => void signOut()}
+          >
             <LogOut size={20} aria-hidden="true" />
             <span className="nav-label">Sair da conta</span>
           </button>
@@ -651,95 +900,105 @@ function App() {
           <form
             className="header-search"
             role="search"
-            aria-label="Buscar materiais no estoque"
+            aria-label={searchingLots ? 'Buscar material ou lote' : 'Buscar materiais no estoque'}
             onSubmit={(e) => {
               e.preventDefault();
-              setFilter('Todos');
+              if (searchingLots) return;
               setListPage(1);
-              navigate('Insumos');
+              setMaterialsView('catalog');
+              if (page !== 'Materiais') {
+                setFilter('Todos');
+                navigate('Materiais');
+              }
             }}
           >
             <input
               type="search"
-              aria-label="Nome ou categoria do material"
-              placeholder="Buscar materiais no estoque…"
-              value={search}
+              aria-label={
+                searchingLots
+                  ? 'Nome do material ou número do lote'
+                  : 'Nome ou categoria do material'
+              }
+              placeholder={
+                searchingLots
+                  ? 'Buscar por material ou nº do lote…'
+                  : 'Buscar materiais no estoque…'
+              }
+              value={searchingLots ? lotQuery : search}
               onChange={(e) => {
-                setSearch(e.target.value);
-                setFilter('Todos');
+                if (searchingLots) setLotQuery(e.target.value);
+                else setSearch(e.target.value);
                 setListPage(1);
               }}
             />
-            <button type="submit" aria-label="Buscar materiais" title="Buscar materiais">
+            <button
+              type="submit"
+              aria-label={
+                searchingLots ? 'Buscar por material ou número do lote' : 'Buscar materiais'
+              }
+            >
               <Search size={22} aria-hidden="true" />
             </button>
           </form>
           <button
             type="button"
-            className="header-refresh icon-button"
-            disabled={loading}
-            onClick={() => void refresh(true)}
-            aria-label={loading ? 'Atualizando dados' : 'Atualizar dados'}
-            title="Atualizar dados"
-          >
-            <RefreshCw size={20} className={loading ? 'spin' : ''} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
             className="notification-bell"
-            aria-label={`Notificações: ${alerts.filter((a) => a.estado !== 'resolvido').length} alertas ativos`}
+            aria-label={`Notificações: ${alerts.filter((a) => !a.demonstracao && a.estado !== 'resolvido').length} alertas pendentes`}
             onClick={() => navigate('Notificações')}
           >
             <Bell size={22} aria-hidden="true" />
-            {alerts.some((a) => a.estado !== 'resolvido') && (
-              <span>{alerts.filter((a) => a.estado !== 'resolvido').length}</span>
+            {alerts.some((a) => !a.demonstracao && a.estado !== 'resolvido') && (
+              <span>
+                {alerts.filter((a) => !a.demonstracao && a.estado !== 'resolvido').length}
+              </span>
             )}
           </button>
-            <button
-              type="button"
-              className="header-user"
-              onClick={() => navigate('Usuários')}
-              aria-label={'Usuário conectado: ' + (profile.nome || 'Usuário')}
-              title="Minha conta"
-            >
-              <span className="user-avatar" aria-hidden="true">
-                <UserRound size={20} />
-              </span>
-              <span className="user-details">
-                <strong>{profile.nome || 'Usuário'}</strong>
-                <small>
-                  {profile.papel === 'admin'
-                    ? 'Administrador'
-                    : profile.papel === 'estoquista'
-                      ? 'Responsável pelo estoque'
-                      : 'Profissional de saúde'}
-                </small>
-              </span>
-            </button>
+          <details
+            className="header-register movement-menu"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget))
+                event.currentTarget.open = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return;
+              event.currentTarget.querySelector('summary')?.focus();
+              event.currentTarget.open = false;
+            }}
+          >
+            <summary className="primary">
+              <Plus size={19} aria-hidden="true" />
+              Registrar movimentação
+            </summary>
+            <div className="movement-menu-options">
+              {(['entrada', 'saida'] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className="text-button"
+                  disabled={loading || active.length === 0}
+                  onClick={(event) => {
+                    const menu = event.currentTarget.closest('details');
+                    menu?.querySelector('summary')?.focus();
+                    if (menu) menu.open = false;
+                    openMovement(type);
+                  }}
+                >
+                  {type === 'entrada' ? 'Receber material' : 'Retirar material'}
+                </button>
+              ))}
+              {!loading && active.length === 0 && (
+                <p className="help-text">Nenhum material cadastrado.</p>
+              )}
+            </div>
+          </details>
         </header>
         <div className="content" aria-busy={loading}>
-          <div className="heading">
+          <div className={page === 'Início' ? 'visually-hidden' : 'heading'}>
             <div>
               <h1 ref={headingRef} tabIndex={-1}>
-                {page === 'Início'
-                  ? 'Visão geral do estoque'
-                  : page === 'Insumos'
-                    ? 'Materiais e insumos'
-                    : page}
+                {page === 'Usuários' ? 'Minha conta' : page}
               </h1>
-              <p>{descriptions[page]}</p>
-            </div>
-            <div className="heading-actions">
-              {page !== 'Usuários' && (
-                <button
-                  className="primary"
-                  disabled={loading || active.length === 0}
-                  onClick={() => openMovement()}
-                >
-                  <Plus size={19} aria-hidden="true" /> Registrar movimentação
-                </button>
-              )}
-
+              {descriptions[page] && <p>{descriptions[page]}</p>}
             </div>
           </div>
           {loading && (
@@ -747,350 +1006,419 @@ function App() {
               Carregando as informações do estoque. Aguarde um instante.
             </div>
           )}
-          {page === 'Configurações' && profile.papel === 'admin' && <CatalogSettings />}
-          {['Notificações', 'Demonstração de alertas', 'Configurações'].includes(page) && (
-            <AlertsPage
-              alerts={alerts}
-              items={active}
-              admin={profile.papel === 'admin'}
-              mode={
-                page === 'Demonstração de alertas'
-                  ? 'demo'
-                  : page === 'Configurações'
-                    ? 'settings'
-                    : 'central'
+          {loadFailed && !loading && (
+            <div className="notice feature-actions" role="status">
+              <span>Não foi possível atualizar as informações do estoque.</span>
+              <button type="button" className="secondary" onClick={() => void refresh()}>
+                Tentar novamente
+              </button>
+            </div>
+          )}
+          {page === 'Notificações' && alertsError && (
+            <div className="notice feature-actions" role="status">
+              <span>{alertsError}</span>
+              <button type="button" className="secondary" onClick={() => void reloadAlerts()}>
+                Tentar novamente
+              </button>
+            </div>
+          )}
+          {['Configurações', 'Notificações', 'Demonstração de alertas'].includes(page) && (
+            <div
+              className={
+                page === 'Configurações' && profile.papel === 'admin'
+                  ? 'settings-layout'
+                  : undefined
               }
-              onChange={reloadAlerts}
-              onRequest={(item, alert) => {
-                setReplenishmentSeed({ item, alert });
-                navigate('Reposições');
+            >
+              {page === 'Configurações' && profile.papel === 'admin' && (
+                <>
+                  <div
+                    className="settings-navigation"
+                    role="group"
+                    aria-label="Seções de configurações"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={settingsSection === 'catalog'}
+                      onClick={() => setSettingsSection('catalog')}
+                    >
+                      <ClipboardList size={18} aria-hidden="true" />
+                      <span>Opções de cadastro</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={settingsSection === 'alerts'}
+                      onClick={() => setSettingsSection('alerts')}
+                    >
+                      <Bell size={18} aria-hidden="true" />
+                      <span>Alertas</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={settingsSection === 'consumption'}
+                      onClick={() => setSettingsSection('consumption')}
+                    >
+                      <ChartNoAxesColumn size={18} aria-hidden="true" />
+                      <span>Consumo</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={settingsSection === 'inactive'}
+                      onClick={() => setSettingsSection('inactive')}
+                    >
+                      <Archive size={18} aria-hidden="true" />
+                      <span>Materiais desativados</span>
+                    </button>
+                  </div>
+                  <div className="settings-content" hidden={settingsSection !== 'catalog'}>
+                    <CatalogSettings />
+                  </div>
+                </>
+              )}
+              {page === 'Configurações' &&
+                canEdit &&
+                (settingsSection === 'inactive' || profile.papel === 'estoquista') && (
+                  <div className="settings-content">
+                    <OperationsPage
+                      items={items}
+                      lots={[]}
+                      canEdit
+                      onChange={refresh}
+                      showInactive
+                    />
+                  </div>
+                )}
+              {(page !== 'Configurações' || profile.papel === 'admin') && (
+                <div
+                  className={page === 'Configurações' ? 'settings-content' : undefined}
+                  hidden={
+                    page === 'Configurações' &&
+                    (settingsSection === 'catalog' || settingsSection === 'inactive')
+                  }
+                >
+                  <AlertsPage
+                    settingsSection={settingsSection === 'consumption' ? 'consumption' : 'alerts'}
+                    authorNames={authorNames}
+                    onDemoNavigation={() =>
+                      navigate(
+                        page === 'Demonstração de alertas'
+                          ? 'Notificações'
+                          : 'Demonstração de alertas',
+                      )
+                    }
+                    lots={lots}
+                    alerts={alerts}
+                    items={active}
+                    admin={profile.papel === 'admin'}
+                    mode={
+                      page === 'Demonstração de alertas'
+                        ? 'demo'
+                        : page === 'Configurações'
+                          ? 'settings'
+                          : 'central'
+                    }
+                    onChange={page === 'Configurações' ? refresh : reloadAlerts}
+                    replenishmentVersion={replenishmentVersion}
+                    onInspect={(alert, action) => {
+                      if (!items.some((item) => item.id === alert.insumo_id)) return;
+                      if (action === 'request') {
+                        setReplenishmentSeed({ item: alert.insumo_id!, alert: alert.id });
+                        return;
+                      }
+                      setMaterialDetails({
+                        id: alert.insumo_id!,
+                        section: alert.lote_id
+                          ? 'lotes'
+                          : action === 'material'
+                            ? 'resumo'
+                            : 'reposicao',
+                        lotId: alert.lote_id ?? undefined,
+                        alertId: alert.estado !== 'resolvido' ? alert.id : undefined,
+                      });
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          <div hidden={page !== 'Guia de uso'}>
+            <UsageGuide
+              onStartTour={() => {
+                navigate('Início', false);
+                setTourOpen(true);
+              }}
+              canEdit={canEdit}
+              admin={profile.papel === 'admin'}
+              canMove={!loading && active.length > 0}
+              onOpen={(destination) => {
+                if (destination === 'entrada' || destination === 'saida') {
+                  openMovement(destination);
+                } else if (destination === 'Lotes') {
+                  navigate('Materiais');
+                  setLotQuery('');
+                  setInitialLotFilter('all');
+                  setMaterialsView('lots');
+                } else {
+                  navigate(destination);
+                }
               }}
             />
-          )}
+          </div>
           {page === 'Início' && (
-            <>
-              <section className="stats">
-                <Metric
-                  loading={loading}
-                  icon={<Boxes />}
-                  title="Total de materiais"
-                  value={active.length}
-                  note="Itens ativos"
-                />
-                <Metric
-                  loading={loading}
-                  icon={<CheckCircle2 />}
-                  title="Estoque normal"
-                  value={normal}
-                  note="Acima do mínimo"
-                  tone="green"
-                />
-                <Metric
-                  loading={loading}
-                  icon={<TriangleAlert />}
-                  title="Estoque baixo"
-                  value={critical}
-                  note="Abaixo do mínimo"
-                  tone="orange"
-                />
-                <Metric
-                  loading={loading}
-                  icon={<Package />}
-                  title="Sem estoque"
-                  value={empty}
-                  note="Saldo zerado"
-                  tone="red"
-                />
-              </section>
-              <section className="quick-actions" aria-labelledby="quick-title">
-                <h2 id="quick-title">O que você precisa fazer?</h2>
-                <p className="muted">Escolha uma ação para começar.</p>
-                <div className="quick-action-buttons">
-                  <button
-                    className="action-button"
-                    disabled={loading || active.length === 0}
-                    onClick={() => openMovement('entrada')}
-                  >
-                    <span className="action-icon entry">
-                      <ArrowDownLeft aria-hidden="true" />
-                    </span>
-                    <span>
-                      <strong>Registrar entrada</strong>
-                      <small>Recebi materiais</small>
-                    </span>
-                    <ChevronRight size={20} aria-hidden="true" />
-                  </button>
-                  <button
-                    className="action-button"
-                    disabled={loading || active.length === 0}
-                    onClick={() => openMovement('saida')}
-                  >
-                    <span className="action-icon exit">
-                      <ArrowUpRight aria-hidden="true" />
-                    </span>
-                    <span>
-                      <strong>Registrar saída</strong>
-                      <small>Retirei materiais</small>
-                    </span>
-                    <ChevronRight size={20} aria-hidden="true" />
-                  </button>
-                  <button className="action-button" onClick={() => navigate('Insumos')}>
-                    <span className="action-icon">
-                      <Search aria-hidden="true" />
-                    </span>
-                    <span>
-                      <strong>Consultar material</strong>
-                      <small>Buscar no estoque</small>
-                    </span>
-                    <ChevronRight size={20} aria-hidden="true" />
-                  </button>
-                </div>
-                {!loading && active.length === 0 && (
-                  <p className="help-text">
-                    Antes de registrar uma movimentação,{' '}
-                    {canEdit ? (
-                      <button className="inline-link" onClick={() => openItem()}>
-                        cadastre o primeiro material
-                      </button>
-                    ) : (
-                      'peça ao responsável que cadastre um material'
-                    )}
-                    .
-                  </p>
-                )}
-              </section>
-              <section className="columns">
-                <div className="panel">
-                  <div className="panel-title">
-                    <h2>Entradas e saídas por mês</h2>
-                    <span className="chart-period">Últimos 6 meses</span>
-                  </div>
-                  <div className="chart-legend">
-                    <span>Entradas</span>
-                    <span>Saídas</span>
-                  </div>
-                  <p className="help-text">
-                    {summary
-                      ? 'Número de movimentações no banco, sem o limite do histórico recente.'
-                      : 'Histórico recente: até 300 registros.'}
-                  </p>
-                  {movements.length === 0 ? (
-                    <div className="empty">
-                      <Package size={30} aria-hidden="true" />
-                      <h3>Ainda não há movimentações</h3>
-                      <p>As entradas e saídas registradas aparecerão neste gráfico.</p>
-                    </div>
-                  ) : (
-                    <div
-                      className="chart"
-                      role="img"
-                      aria-label={monthData
-                        .map((m) => `${m.name}: ${m.entradas} entradas e ${m.saidas} saídas`)
-                        .join('; ')}
-                    >
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={monthData} barGap={5}>
-                          <CartesianGrid vertical={false} stroke="#E2E8F0" />
-                          <XAxis
-                            dataKey="name"
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fill: '#64748B', fontSize: 14 }}
-                          />
-                          <YAxis
-                            allowDecimals={false}
-                            axisLine={false}
-                            tickLine={false}
-                            width={28}
-                            tick={{ fill: '#64748B', fontSize: 14 }}
-                          />
-                          <Tooltip cursor={{ fill: '#EFF6FF' }} />
-                          <Bar
-                            name="Entradas"
-                            dataKey="entradas"
-                            fill="#1565C0"
-                            radius={[6, 6, 0, 0]}
-                            maxBarSize={24}
-                          />
-                          <Bar
-                            name="Saídas"
-                            dataKey="saidas"
-                            fill="#009E87"
-                            radius={[6, 6, 0, 0]}
-                            maxBarSize={24}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-                <div className="panel alerts-summary-panel">
-                  <div className="panel-title">
-                    <div>
-                      <h2>Alertas de estoque</h2>
-                      <p className="muted">Prioridades de atenção e validades</p>
-                    </div>
-                  </div>
-                  <div className="alerts-list">
-                    <button
-                      className="alert-line danger"
-                      onClick={() => {
-                        setSearch('');
-                        setFilter('Zerado');
-                        setListPage(1);
-                        navigate('Insumos');
-                      }}
-                    >
-                      <Package size={20} aria-hidden="true" />
-                      <div className="alert-line-body">
-                        <div className="alert-line-heading">
-                          <b>{empty} sem estoque</b>
-                          <span className="alert-badge danger">Ação imediata</span>
-                        </div>
-                        <span className="alert-line-desc">Ver materiais zerados para solicitar reposição</span>
-                      </div>
-                      <span className="alert-line-arrow" aria-hidden="true">→</span>
-                    </button>
-                    <button
-                      className="alert-line warning"
-                      onClick={() => {
-                        setSearch('');
-                        setFilter('Crítico');
-                        setListPage(1);
-                        navigate('Insumos');
-                      }}
-                    >
-                      <TriangleAlert size={20} aria-hidden="true" />
-                      <div className="alert-line-body">
-                        <div className="alert-line-heading">
-                          <b>{critical} com estoque baixo</b>
-                          <span className="alert-badge warning">Atenção</span>
-                        </div>
-                        <span className="alert-line-desc">Consultar quantidades abaixo do estoque mínimo</span>
-                      </div>
-                      <span className="alert-line-arrow" aria-hidden="true">→</span>
-                    </button>
-                    <button
-                      className="alert-line expiry"
-                      onClick={() => navigate('Lotes e validades')}
-                    >
-                      <Archive size={20} aria-hidden="true" />
-                      <div className="alert-line-body">
-                        <div className="alert-line-heading">
-                          <b>
-                            {
-                              lots.filter(
-                                (l) =>
-                                  l.validade &&
-                                  l.validade < new Date().toLocaleDateString('sv-SE') &&
-                                  l.saldo > 0,
-                              ).length
-                            }{' '}
-                            lotes vencidos
-                          </b>
-                          <span className="alert-badge expiry">Validade</span>
-                        </div>
-                        <span className="alert-line-desc">Conferir validades · Não utilizar itens vencidos</span>
-                      </div>
-                      <span className="alert-line-arrow" aria-hidden="true">→</span>
-                    </button>
-                  </div>
-                </div>
-              </section>
-              <section className="panel">
+            <StockWorkspace
+              items={active}
+              movements={movements}
+              usableBalance={usableBalance}
+              materialsWithReceipts={materialsWithReceipts}
+              loading={loading}
+              expiryWindow={expiryWindow}
+              movementSeries={movementSeries}
+              expiring={lots.filter((lot) => lotExpiring(lot, today, expiryWindow)).length}
+              expired={lots.filter((l) => l.validade && l.validade < today).length}
+              onFilter={(next) => {
+                setSearch('');
+                setFilter(next);
+                setListPage(1);
+                navigate('Materiais');
+              }}
+              onLots={(filter) => {
+                navigate('Materiais');
+                setLotQuery('');
+                setInitialLotFilter(filter);
+                setMaterialsView('lots');
+              }}
+            >
+              <section className="panel workspace-history" aria-labelledby="recent-movements-title">
                 <div className="panel-title">
-                  <div>
-                    <h2>Materiais para reposição</h2>
-                    <p className="muted">Priorize a reposição e mantenha o cuidado em dia.</p>
-                  </div>
-                  <button className="text-button" onClick={() => navigate('Insumos')}>
-                    Ver materiais <ArrowUpRight size={16} />
-                  </button>
-                </div>
-                <ItemList
-                  rows={active
-                    .filter((i) => ['Zerado', 'Crítico'].includes(getStockStatus(i)))
-                    .slice(0, 6)}
-                  onEdit={openItem}
-                  onRemove={remove}
-                  canEdit={Boolean(canEdit)}
-                />
-              </section>
-            </>
-          )}
-          {page === 'Insumos' && (
-            <section className="panel">
-              <div className="panel-title">
-                <div>
-                  <h2>Lista de materiais</h2>
-                  <p className="muted">O estoque mínimo indica quando é necessário repor.</p>
-                </div>
-                {canEdit && (
-                  <button className="primary" onClick={() => openItem()}>
-                    <Plus size={20} aria-hidden="true" /> Cadastrar material
-                  </button>
-                )}
-              </div>
-              <div className="toolbar">
-                <label className="filter-label">
-                  Situação do estoque
-                  <SearchableSelect
-                    value={filter}
-                    onChange={(e) => {
-                      setFilter(e.target.value);
-                      setListPage(1);
-                    }}
+                  <h2 id="recent-movements-title">Últimas movimentações</h2>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => navigate('Movimentações')}
                   >
-                    <option value="Todos">Todas as situações</option>
-                    <option value="Normal">Estoque normal</option>
-                    <option value="Crítico">Estoque baixo</option>
-                    <option value="Zerado">Sem estoque</option>
-                    <option value="Sem mínimo">Mínimo não definido</option>
-                  </SearchableSelect>
-                </label>
+                    Ver histórico
+                  </button>
+                </div>
+                {movements.length ? (
+                  <ol className="recent-movements">
+                    {movements.slice(0, 5).map((movement) => {
+                      const material = items.find((item) => item.id === movement.insumo_id);
+                      return (
+                        <li key={movement.id}>
+                          <div>
+                            <span>{material?.nome ?? 'Material'}</span>
+                            <small>
+                              <span className="recent-movement-kind" data-kind={movement.tipo}>
+                                {movementLabels[movement.tipo]}
+                              </span>
+                              {' · '}
+                              {new Date(movement.criado_em).toLocaleDateString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                timeZone: 'America/Fortaleza',
+                              })}
+                            </small>
+                          </div>
+                          <span className="recent-movement-quantity">
+                            {movement.quantidade.toLocaleString('pt-BR')} {material?.unidade}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <p className="muted">
+                    {loading ? 'Carregando…' : 'Nenhuma movimentação registrada.'}
+                  </p>
+                )}
+              </section>
+            </StockWorkspace>
+          )}
+          {page === 'Materiais' && (
+            <div className="material-view-toolbar">
+              <div
+                className="desk-filters material-view-tabs"
+                role="group"
+                aria-label="Consultas de materiais"
+              >
+                <button
+                  type="button"
+                  aria-pressed={materialsView === 'catalog'}
+                  onClick={() => setMaterialsView('catalog')}
+                >
+                  Lista de materiais
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={materialsView === 'lots'}
+                  onClick={() => {
+                    if (materialsView === 'lots') return;
+                    setLotQuery('');
+                    setInitialLotFilter('all');
+                    setMaterialsView('lots');
+                  }}
+                >
+                  Lotes e validades
+                </button>
               </div>
-              <div className="list-summary" role="status">
-                <span>
-                  {filtered.length}{' '}
-                  {filtered.length === 1 ? 'material encontrado' : 'materiais encontrados'}
-                </span>
+              {materialsView === 'catalog' && canEdit && (
+                <button type="button" className="secondary" onClick={() => openItem()}>
+                  <Plus size={18} aria-hidden="true" /> Cadastrar tipo de material
+                </button>
+              )}
+            </div>
+          )}
+          {page === 'Materiais' && materialsView === 'lots' && (
+            <OperationsPage
+              expiryWindow={expiryWindow}
+              initialLotFilter={initialLotFilter}
+              lotSearch={lotQuery}
+              onClearLotSearch={() => setLotQuery('')}
+              items={items}
+              lots={lots}
+              canEdit={canEdit}
+              onChange={refresh}
+              onInspect={(item, lotId) =>
+                setMaterialDetails({ id: item.id, section: 'lotes', lotId })
+              }
+            />
+          )}
+          {page === 'Materiais' && materialsView === 'catalog' && (
+            <section className="panel material-page">
+              <div className="material-filter-bar">
+                <div
+                  className="desk-filters material-filter-tabs"
+                  aria-label="Filtrar lista de materiais"
+                >
+                  {[
+                    ['Todos', 'Todos'],
+                    ['Zerado', 'Sem estoque'],
+                    ['Crítico', 'Estoque baixo'],
+                  ].map(([value, label]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-pressed={filter === value}
+                      onClick={() => {
+                        setFilter(value);
+                        setListPage(1);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {filter === 'Prioridades' && (
+                  <span className="help-text">Estoque baixo ou sem estoque</span>
+                )}
                 {(search || filter !== 'Todos') && (
                   <button
-                    className="text-button"
+                    className="text-button material-clear"
+                    aria-label="Limpar busca e filtros"
                     onClick={() => {
                       setSearch('');
                       setFilter('Todos');
                       setListPage(1);
                     }}
                   >
-                    <X size={18} /> Limpar busca e filtro
+                    Limpar
                   </button>
                 )}
               </div>
               <ItemList
-                rows={filtered.slice((currentListPage - 1) * 10, currentListPage * 10)}
-                onEdit={openItem}
-                onRemove={remove}
-                canEdit={canEdit}
+                usableBalance={usableBalance}
+                materialsWithReceipts={materialsWithReceipts}
+                rows={filtered.slice(
+                  (currentListPage - 1) * tablePageSize,
+                  currentListPage * tablePageSize,
+                )}
+                onInspect={inspectMaterial}
                 emptyText={
                   active.length
                     ? 'Nenhum material encontrado. Tente outro nome ou limpe os filtros.'
                     : canEdit
-                      ? 'Nenhum material cadastrado. Use “Cadastrar material” para começar.'
+                      ? 'Nenhum material cadastrado. Use “Cadastrar tipo de material” para começar.'
                       : 'Nenhum material cadastrado. Peça ao responsável para cadastrar os materiais.'
                 }
               />
-              {totalPages > 1 && (
-                <Pagination current={currentListPage} total={totalPages} onChange={setListPage} />
-              )}
+              <div className="material-results-footer">
+                <span className="help-text" role="status">
+                  {filtered.length} {filtered.length === 1 ? 'material' : 'materiais'}
+                </span>
+                {totalPages > 1 && (
+                  <Pagination current={currentListPage} total={totalPages} onChange={setListPage} />
+                )}
+              </div>
             </section>
           )}
           {page === 'Movimentações' && (
             <section className="panel">
-              <h2>Histórico de movimentações</h2>
-              <p className="muted">
-                Registros mais recentes primeiro · Até 300 registros disponíveis
-              </p>
+              <div className="history-filters" role="group" aria-label="Filtrar movimentações">
+                <label>
+                  De{' '}
+                  <input
+                    type="date"
+                    value={historyFilters.start}
+                    max={historyFilters.end || undefined}
+                    onChange={(event) => updateHistoryFilter('start', event.target.value)}
+                  />
+                </label>
+                <label>
+                  Até{' '}
+                  <input
+                    type="date"
+                    value={historyFilters.end}
+                    min={historyFilters.start || undefined}
+                    onChange={(event) => updateHistoryFilter('end', event.target.value)}
+                  />
+                </label>
+                <label>
+                  Tipo
+                  <SearchableSelect
+                    value={historyFilters.type}
+                    onChange={(event) => updateHistoryFilter('type', event.target.value)}
+                  >
+                    <option value="">Todos os tipos</option>
+                    {Object.entries(movementLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </SearchableSelect>
+                </label>
+                <label>
+                  Setor
+                  <SearchableSelect
+                    value={historyFilters.sector}
+                    onChange={(event) => updateHistoryFilter('sector', event.target.value)}
+                  >
+                    <option value="">Todos os setores</option>
+                    {historySectors.map((sector) => (
+                      <option key={sector}>{sector}</option>
+                    ))}
+                  </SearchableSelect>
+                </label>
+                {Object.values(historyFilters).some(Boolean) && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setHistoryFilters({ start: '', end: '', type: '', sector: '' });
+                      setHistoryPage(1);
+                    }}
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+              {historyItem && (
+                <div className="feature-actions">
+                  <span>Material: {historyItem.nome}</span>
+                  <button className="text-button" onClick={() => navigate('Movimentações')}>
+                    Mostrar todos os materiais
+                  </button>
+                </div>
+              )}
               <div className="table-wrap">
                 <table role="table">
                   <thead role="rowgroup">
@@ -1100,29 +1428,65 @@ function App() {
                       <th scope="col">Tipo</th>
                       <th scope="col">Quantidade</th>
                       <th scope="col">Setor</th>
+                      <th scope="col">Lote</th>
+                      <th scope="col">Registrado por</th>
                     </tr>
                   </thead>
                   <tbody role="rowgroup">
-                    {movements
-                      .slice((currentHistoryPage - 1) * 10, currentHistoryPage * 10)
+                    {historyRows
+                      .slice(
+                        (currentHistoryPage - 1) * tablePageSize,
+                        currentHistoryPage * tablePageSize,
+                      )
                       .map((m) => (
                         <tr role="row" key={m.id}>
                           <td role="cell" data-label="Data">
-                            {new Date(m.criado_em).toLocaleString('pt-BR')}
+                            {(m.data_movimento || todayInFortaleza(new Date(m.criado_em)))
+                              .split('-')
+                              .reverse()
+                              .join('/')}
+                            {m.documento && <div className="help-text">{m.documento}</div>}
                           </td>
                           <td role="cell" data-label="Material">
-                            {items.find((i) => i.id === m.insumo_id)?.nome || 'Insumo'}
+                            {items.find((i) => i.id === m.insumo_id) ? (
+                              <button
+                                type="button"
+                                className="material-name-link"
+                                onClick={() =>
+                                  inspectMaterial(
+                                    items.find((i) => i.id === m.insumo_id)!,
+                                    'historico',
+                                  )
+                                }
+                              >
+                                {items.find((i) => i.id === m.insumo_id)?.nome}
+                              </button>
+                            ) : (
+                              'Material'
+                            )}
                           </td>
                           <td role="cell" data-label="Tipo">
-                            <span className={'tag ' + m.tipo}>
-                              {m.tipo === 'entrada' ? 'Entrada' : 'Saída'}
-                            </span>
+                            <span className={'tag ' + m.tipo}>{movementLabels[m.tipo]}</span>
                           </td>
                           <td role="cell" data-label="Quantidade">
                             {m.quantidade} {items.find((i) => i.id === m.insumo_id)?.unidade}
                           </td>
                           <td role="cell" data-label="Setor">
                             {m.setor || 'Não informado'}
+                          </td>
+                          <td role="cell" data-label="Lote">
+                            {m.movimentacao_lotes?.length
+                              ? m.movimentacao_lotes.map(({ lote_id, quantidade }) => (
+                                  <div key={lote_id}>
+                                    {lots.find((lot) => lot.id === lote_id)?.numero ??
+                                      'Lote indisponível'}
+                                    {m.movimentacao_lotes!.length > 1 && ` (${quantidade})`}
+                                  </div>
+                                ))
+                              : '—'}
+                          </td>
+                          <td role="cell" data-label="Registrado por">
+                            {(m.usuario_id && authorNames[m.usuario_id]) || 'Nome indisponível'}
                           </td>
                         </tr>
                       ))}
@@ -1136,35 +1500,49 @@ function App() {
                   onChange={setHistoryPage}
                 />
               )}{' '}
-              {movements.length === 0 && (
+              {historyRows.length === 0 && (
                 <div className="empty">
                   <Package size={30} aria-hidden="true" />
                   <h3>Nenhuma movimentação registrada</h3>
-                  <p>Registre uma entrada ou saída para acompanhar o histórico aqui.</p>
+                  <p>
+                    {historyItem
+                      ? 'Nenhum registro recente para este material.'
+                      : 'Registre uma entrada ou saída para acompanhar o histórico aqui.'}
+                  </p>
                 </div>
               )}
             </section>
           )}
-          {page === 'Lotes e validades' && (
-            <OperationsPage
-              items={items}
-              lots={lots}
-              canEdit={canEdit}
-              onChange={refresh}
-              initialType={tipo}
-            />
+          {page === 'Relatórios' && (
+            <ReportsPage items={items} onInspect={(item) => inspectMaterial(item, 'historico')} />
           )}
-          {page === 'Relatórios' && <ReportsPage items={items} />}
-          {page === 'Reposições' && (
+          {(page === 'Reposições' || materialDetails || replenishmentSeed) && (
             <ReplenishmentsPage
               items={items}
-              canEdit={canEdit}
-              onChange={refresh}
+              showList={page === 'Reposições'}
+              canManage={canEdit}
+              receiptVersion={replenishmentVersion}
+              onReceive={(request) => openMovement('entrada', request.itemId, request)}
+              onChange={async () => {
+                setReplenishmentVersion((version) => version + 1);
+                await refresh();
+              }}
+              onInspect={(item) => inspectMaterial(item, 'reposicao')}
               seed={replenishmentSeed}
               onSeedConsumed={() => setReplenishmentSeed(undefined)}
             />
           )}
-          {page === 'Usuários' && <UsersPage profile={profile} />}
+          {page === 'Usuários' && (
+            <UsersPage
+              key={profile.id}
+              profile={profile}
+              onNameChange={(nome) =>
+                setProfile((current) =>
+                  current?.id === profile.id ? { ...current, nome } : current,
+                )
+              }
+            />
+          )}
         </div>
         <footer className="content-footer">
           <div className="footer-brand">
@@ -1188,12 +1566,12 @@ function App() {
         </button>
         <button
           type="button"
-          aria-current={page === 'Insumos' ? 'page' : undefined}
-          className={page === 'Insumos' ? 'active' : ''}
-          onClick={() => navigate('Insumos')}
+          aria-current={page === 'Materiais' ? 'page' : undefined}
+          className={page === 'Materiais' ? 'active' : ''}
+          onClick={() => navigate('Materiais')}
         >
           <Package size={22} aria-hidden="true" />
-          <span>Insumos</span>
+          <span>Materiais</span>
         </button>
         <button
           type="button"
@@ -1208,16 +1586,24 @@ function App() {
           type="button"
           className={
             menu ||
-            ['Lotes e validades', 'Relatórios', 'Reposições', 'Configurações', 'Usuários', 'Notificações', 'Demonstração de alertas'].includes(page)
+            [
+              'Relatórios',
+              'Reposições',
+              'Configurações',
+              'Guia de uso',
+              'Usuários',
+              'Notificações',
+              'Demonstração de alertas',
+            ].includes(page)
               ? 'active'
               : ''
           }
           aria-expanded={menu}
           aria-controls="main-menu"
           onClick={(event) => {
-              menuButtonRef.current = event.currentTarget;
-              setMenu(!menu);
-            }}
+            menuButtonRef.current = event.currentTarget;
+            setMenu(!menu);
+          }}
         >
           <MoreHorizontal size={22} aria-hidden="true" />
           <span>Mais</span>
@@ -1237,6 +1623,47 @@ function App() {
         />
       )}
 
+      {materialDetails && items.find((item) => item.id === materialDetails.id) && (
+        <MaterialDetailsDialog
+          hasReceipt={materialsWithReceipts?.has(materialDetails.id)}
+          expiryWindow={expiryWindow}
+          key={`${materialDetails.id}-${materialDetails.section}`}
+          item={items.find((item) => item.id === materialDetails.id)!}
+          lots={lots}
+          movements={movements}
+          canEdit={canEdit}
+          initialSection={materialDetails.section}
+          initialLotId={materialDetails.lotId}
+          initialAdjustment={materialDetails.initialCount || materialDetails.openAdjustment}
+          replenishmentVersion={replenishmentVersion}
+          onRequest={(item) =>
+            setReplenishmentSeed({ item: item.id, alert: materialDetails.alertId ?? null })
+          }
+          onMovement={(type) => openMovement(type, materialDetails.id)}
+          onHistory={(item) => {
+            setMaterialDetails(null);
+            navigate('Movimentações');
+            setHistoryItemId(item.id);
+          }}
+          onChange={refresh}
+          adjustment={
+            <OperationsPage
+              items={items}
+              lots={lots}
+              canEdit={canEdit}
+              onChange={refresh}
+              initialCount={materialDetails.initialCount}
+              adjustmentItem={items.find((item) => item.id === materialDetails.id)!}
+            />
+          }
+          onClose={() => setMaterialDetails(null)}
+          onRemove={remove}
+          onEdit={(item) => {
+            setMaterialDetails(null);
+            openItem(item);
+          }}
+        />
+      )}
       {modal && (
         <dialog
           ref={dialogRef}
@@ -1253,8 +1680,10 @@ function App() {
               {modal === 'produto'
                 ? edit
                   ? 'Editar material'
-                  : 'Cadastrar material'
-                : 'Registrar movimentação'}
+                  : 'Cadastrar tipo de material'
+                : tipo === 'entrada'
+                  ? 'Receber materiais'
+                  : 'Retirar materiais'}
             </h2>
             <button
               aria-label="Fechar formulário"
@@ -1267,8 +1696,12 @@ function App() {
           </div>
           <p className="muted" id="modal-description">
             {modal === 'produto'
-              ? 'Informe os dados do material. Todos os campos são obrigatórios.'
-              : 'Escolha o tipo de movimentação e confira os dados antes de confirmar.'}
+              ? edit
+                ? 'Atualize os dados de cadastro do material.'
+                : 'Use este cadastro para um material novo. Para uma entrega de material já cadastrado, escolha Receber material.'
+              : tipo === 'entrada'
+                ? 'Informe os dados da entrega.'
+                : 'Informe o material, a quantidade e o setor de destino.'}
           </p>
           {modal === 'produto' ? (
             <form onSubmit={saveItem}>
@@ -1332,15 +1765,6 @@ function App() {
                   O sistema avisa quando a quantidade disponível chega ao mínimo ou fica abaixo
                   dele.
                 </p>
-                {!edit && (
-                  <div className="help-note">
-                    <HelpCircle size={22} aria-hidden="true" />
-                    <p>
-                      O material começa sem estoque. Depois de cadastrar, registre uma entrada para
-                      informar a quantidade recebida.
-                    </p>
-                  </div>
-                )}
               </fieldset>
               <div className="form-actions">
                 <button type="button" className="secondary" disabled={saving} onClick={closeModal}>
@@ -1357,58 +1781,23 @@ function App() {
           ) : (
             <form onSubmit={register}>
               <fieldset disabled={saving}>
-                <fieldset className="movement-types">
-                  <legend>1. O que aconteceu?</legend>
-                  <label className={tipo === 'entrada' ? 'chosen' : ''}>
-                    <input
-                      autoFocus={tipo === 'entrada'}
-                      type="radio"
-                      name="movement-type"
-                      value="entrada"
-                      checked={tipo === 'entrada'}
-                      onChange={() => {
-                        setTipo('entrada');
-                        setPendingId(null);
-                      }}
-                    />
-                    <span>
-                      <strong>
-                        <ArrowDownLeft size={20} aria-hidden="true" /> Entrada
-                      </strong>
-                      <small>Recebi materiais</small>
-                    </span>
-                  </label>
-                  <label className={tipo === 'saida' ? 'chosen' : ''}>
-                    <input
-                      autoFocus={tipo === 'saida'}
-                      type="radio"
-                      name="movement-type"
-                      value="saida"
-                      checked={tipo === 'saida'}
-                      onChange={() => {
-                        setTipo('saida');
-                        setPendingId(null);
-                      }}
-                    />
-                    <span>
-                      <strong>
-                        <ArrowUpRight size={20} aria-hidden="true" /> Saída
-                      </strong>
-                      <small>Retirei materiais</small>
-                    </span>
-                  </label>
-                </fieldset>
                 <label>
-                  2. Qual material?
+                  {receipt ? 'Material da reposição' : 'Material'}
                   <SearchableSelect
                     required
                     value={itemId}
+                    disabled={Boolean(receipt)}
                     onChange={(e) => {
                       setItemId(e.target.value);
+                      setLotNumber('');
+                      setLotExpiry('');
+                      setOutgoingLot('');
                       setPendingId(null);
                     }}
                   >
-                    {active.length === 0 && <option value="">Nenhum material cadastrado</option>}
+                    <option value="" disabled>
+                      Selecione o material
+                    </option>
                     {active.map((i) => (
                       <option value={i.id} key={i.id}>
                         {i.nome} — {i.unidade}
@@ -1416,19 +1805,116 @@ function App() {
                     ))}
                   </SearchableSelect>
                 </label>
+                {selectedItem && needsLotSetup && (
+                  <div className="help-text">
+                    <p>
+                      {canEdit
+                        ? 'Antes de movimentar, configure o lote. Se já há saldo, confira número, validade e quantidade nas embalagens e vincule os lotes ao saldo existente.'
+                        : 'Peça ao responsável pelo estoque para conferir e cadastrar os lotes deste material. Depois disso, você poderá registrar a movimentação.'}
+                    </p>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={saving}
+                        onClick={async () => {
+                          if (await closeModal()) {
+                            setMaterialDetails({
+                              id: selectedItem.id,
+                              section: 'resumo',
+                              openAdjustment: true,
+                            });
+                          }
+                        }}
+                      >
+                        {selectedItem.saldo > 0 ? 'Conferir e vincular lotes' : 'Configurar lote'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {needsLot && (
+                  <fieldset className="form-grid">
+                    <legend>Lote e validade</legend>
+                    <p className="help-text">
+                      Copie os dados da embalagem. Se a entrega tiver mais de um lote, registre uma
+                      entrada para cada um.
+                    </p>
+                    <label>
+                      Número do lote
+                      <input
+                        required
+                        maxLength={120}
+                        value={lotNumber}
+                        onChange={(event) => {
+                          setLotNumber(event.target.value);
+                          setPendingId(null);
+                        }}
+                      />
+                    </label>
+                    <label>
+                      Validade
+                      <input
+                        required
+                        type="date"
+                        value={lotExpiry}
+                        onChange={(event) => {
+                          setLotExpiry(event.target.value);
+                          setPendingId(null);
+                        }}
+                      />
+                    </label>
+                  </fieldset>
+                )}
+                {selectedItem?.controla_lote && tipo === 'saida' && (
+                  <label>
+                    Lote para retirada
+                    <SearchableSelect
+                      value={usingMultipleLots ? 'auto' : withdrawalLotId}
+                      onChange={(event) => {
+                        setOutgoingLot(event.target.value);
+                        setPendingId(null);
+                      }}
+                    >
+                      {!eligibleLots.length && (
+                        <option value="" disabled>
+                          Nenhum lote disponível
+                        </option>
+                      )}
+                      {usingMultipleLots && (
+                        <option value="auto">Vários lotes por ordem de validade</option>
+                      )}
+                      {withdrawalLots.map((lot) => {
+                        const status = lotStatus(lot, today);
+                        return (
+                          <option key={lot.id} value={lot.id} disabled={status !== 'Disponível'}>
+                            {lot.numero} |{' '}
+                            {lot.validade?.split('-').reverse().join('/') ?? 'Sem validade'} |{' '}
+                            {lot.saldo} {selectedItem.unidade}
+                            {status !== 'Disponível' ? ' | ' + status : ''}
+                          </option>
+                        );
+                      })}
+                    </SearchableSelect>
+                    <span className="help-text">
+                      {eligibleLots.length
+                        ? 'Sugerimos o lote válido que vence primeiro. A lista indica por que os outros lotes podem estar indisponíveis.'
+                        : 'Nenhum lote disponível para retirada.'}
+                    </span>
+                  </label>
+                )}
                 {selectedItem && (
                   <div className="stock-preview">
                     <Package size={21} aria-hidden="true" />
                     <span>
-                      Disponível agora:{' '}
+                      {tipo === 'saida' ? 'Disponível para retirada:' : 'Saldo registrado:'}{' '}
                       <strong>
-                        {selectedItem.saldo} {selectedItem.unidade}
+                        {tipo === 'saida' ? available : selectedItem.saldo} {selectedItem.unidade}
                       </strong>
                     </span>
                   </div>
                 )}
                 <label>
-                  3. Qual a quantidade?
+                  {receipt ? 'Quantidade recebida' : 'Quantidade'}
                   {selectedItem && (
                     <span className="help-text">Informe em {selectedItem.unidade}.</span>
                   )}
@@ -1438,7 +1924,7 @@ function App() {
                     required
                     min="1"
                     step="1"
-                    max={tipo === 'saida' ? selectedItem?.saldo : undefined}
+                    max={receipt?.remaining}
                     aria-invalid={insufficient || undefined}
                     aria-describedby={insufficient ? 'quantity-error' : undefined}
                     value={quantidade}
@@ -1448,17 +1934,37 @@ function App() {
                     }}
                   />
                 </label>
-                {insufficient && (
-                  <p id="quantity-error" className="field-error" role="alert">
-                    <TriangleAlert size={20} aria-hidden="true" />{' '}
-                    {selectedItem?.saldo === 0
-                      ? 'Este material está sem estoque. Registre uma entrada antes de retirar.'
-                      : `Quantidade maior que o estoque disponível. Informe até ${selectedItem?.saldo} ${selectedItem?.unidade}.`}
-                  </p>
+                {insufficient && canUseMultipleLots && selectedItem?.controla_lote ? (
+                  <div id="quantity-error" className="movement-lot-option">
+                    <p>
+                      O lote escolhido tem {available} {selectedItem.unidade}. Há saldo em outros
+                      lotes.
+                    </p>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setOutgoingLot('auto');
+                        setPendingId(null);
+                      }}
+                    >
+                      Usar outros lotes
+                    </button>
+                  </div>
+                ) : (
+                  insufficient && (
+                    <p id="quantity-error" className="field-error" role="alert">
+                      <TriangleAlert size={20} aria-hidden="true" />{' '}
+                      {available === 0
+                        ? 'Este material não tem lote disponível para retirada.'
+                        : `Quantidade maior que o estoque disponível. Informe até ${totalAvailable} ${selectedItem?.unidade}.`}
+                    </p>
+                  )
                 )}
                 <label>
-                  Setor
+                  {tipo === 'saida' ? 'Setor de destino' : 'Setor (opcional)'}
                   <input
+                    required={tipo === 'saida'}
                     maxLength={120}
                     list="catalog-setor"
                     aria-describedby="movement-sector-help"
@@ -1469,24 +1975,52 @@ function App() {
                     }}
                   />
                   <span id="movement-sector-help" className="help-text">
-                    Local da UBS que recebe ou utiliza o material, como Sala de curativo. Nas
-                    saídas, identifica o destino do material e permite acompanhar o consumo por
-                    setor.
+                    {tipo === 'saida'
+                      ? 'Selecione ou informe onde o material será usado.'
+                      : 'Informe se a entrega foi destinada a um setor.'}
                   </span>
                 </label>
                 <label>
-                  Observação (opcional)
-                  <textarea
-                    placeholder="Se necessário, acrescente uma informação sobre esta movimentação."
-                    maxLength={1000}
-                    rows={3}
-                    value={observacao}
+                  Data da operação
+                  <input
+                    type="date"
+                    required
+                    max={today}
+                    value={movementDate}
                     onChange={(e) => {
-                      setObservacao(e.target.value);
+                      setMovementDate(e.target.value);
                       setPendingId(null);
                     }}
                   />
                 </label>
+                <details className="movement-optional">
+                  <summary>Documento e observação (opcionais)</summary>
+                  <label>
+                    Documento (opcional)
+                    <input
+                      maxLength={1000}
+                      placeholder="Ex.: Nota de remessa 123"
+                      value={movementDocument}
+                      onChange={(e) => {
+                        setMovementDocument(e.target.value);
+                        setPendingId(null);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Observação (opcional)
+                    <textarea
+                      placeholder="Se necessário, acrescente uma informação sobre esta movimentação."
+                      maxLength={1000}
+                      rows={3}
+                      value={observacao}
+                      onChange={(e) => {
+                        setObservacao(e.target.value);
+                        setPendingId(null);
+                      }}
+                    />
+                  </label>
+                </details>
                 {selectedItem && !insufficient && (
                   <div className="movement-summary" role="status">
                     <strong>Confira antes de confirmar</strong>
@@ -1498,11 +2032,12 @@ function App() {
                       de <b>{selectedItem.nome}</b>.
                     </p>
                     <p>
-                      Estoque após o registro:{' '}
+                      {tipo === 'entrada'
+                        ? 'Saldo registrado após a entrada'
+                        : withdrawalBalanceLabel}
+                      :{' '}
                       <b>
-                        {tipo === 'entrada'
-                          ? selectedItem.saldo + quantidade
-                          : selectedItem.saldo - quantidade}{' '}
+                        {tipo === 'entrada' ? selectedItem.saldo + quantidade : withdrawalBalance}{' '}
                         {selectedItem.unidade}
                       </b>
                       .
@@ -1524,6 +2059,9 @@ function App() {
                   disabled={
                     saving ||
                     !itemId ||
+                    needsLotSetup ||
+                    missingLot ||
+                    missingSector ||
                     insufficient ||
                     !Number.isInteger(quantidade) ||
                     quantidade < 1
@@ -1532,13 +2070,23 @@ function App() {
                   {saving
                     ? 'Registrando…'
                     : tipo === 'entrada'
-                      ? 'Confirmar entrada'
+                      ? 'Confirmar recebimento'
                       : 'Confirmar saída'}
                 </button>
               </div>
             </form>
           )}
         </dialog>
+      )}
+      {tourOpen && (
+        <UsageTour
+          canEdit={canEdit}
+          onVisit={(next) => navigate(next, false)}
+          onClose={() => {
+            setTourOpen(false);
+            navigate('Guia de uso');
+          }}
+        />
       )}
     </div>
   );

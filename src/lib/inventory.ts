@@ -33,15 +33,19 @@ export const inventory = {
   async listMovements() {
     return supabase
       .from('movimentacoes')
-      .select('*')
+      .select('*, movimentacao_lotes(lote_id, quantidade)')
       .order('criado_em', { ascending: false })
       .limit(300);
   },
   async listLots() {
     return listAll<Lot>('lotes', 'validade');
   },
-  async createItem(item: ItemInput) {
-    return supabase.from('insumos').insert(item).select().single();
+  async createItem(item: ItemInput, trackLots = false) {
+    return supabase
+      .from('insumos')
+      .insert(trackLots ? { ...item, controla_lote: true } : item)
+      .select()
+      .single();
   },
   async editItem(id: string, item: ItemInput) {
     return supabase.from('insumos').update(item).eq('id', id).select().single();
@@ -56,7 +60,39 @@ export const inventory = {
     qty: number;
     sector: string;
     note: string;
+    date?: string;
+    document?: string;
+    replenishmentId?: string;
+    lot?: { number: string | null; expiry: string | null; id: string | null };
   }) {
+    if (input.replenishmentId) {
+      return supabase.rpc('receber_reposicao', {
+        p_reposicao: input.replenishmentId,
+        p_request_id: input.id,
+        p_quantidade: input.qty,
+        p_setor: input.sector,
+        p_observacao: input.note,
+        p_documento: input.document ?? '',
+        p_data: input.date ?? null,
+        p_lote_numero: input.lot?.number ?? null,
+        p_validade: input.lot?.expiry ?? null,
+      });
+    }
+    if (input.lot || input.date || input.document) {
+      return supabase.rpc('registrar_operacao', {
+        p_request_id: input.id,
+        p_insumo_id: input.itemId,
+        p_tipo: input.type,
+        p_quantidade: input.qty,
+        p_setor: input.sector,
+        p_observacao: input.note,
+        p_data: input.date ?? null,
+        p_documento: input.document ?? '',
+        p_lote_numero: input.lot?.number ?? null,
+        p_validade: input.lot?.expiry ?? null,
+        p_lote_id: input.lot?.id ?? null,
+      });
+    }
     return supabase.rpc('registrar_movimentacao', {
       p_request_id: input.id,
       p_insumo_id: input.itemId,

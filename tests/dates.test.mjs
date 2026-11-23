@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadPureTS } from './helpers/load-ts.mjs';
-const { todayInFortaleza, validReplenishmentDeadline } = loadPureTS('src/domain/dates.ts');
+const { lotStatus, todayInFortaleza, validReplenishmentDeadline } = loadPureTS('src/domain/dates.ts');
+
+test('lot availability follows the UBS day and requires an expiry date', () => {
+  const lot = { validade: '2026-10-22', bloqueado: false, saldo: 5 };
+  const before = todayInFortaleza(new Date('2026-10-23T02:59:59Z'));
+  const after = todayInFortaleza(new Date('2026-10-23T03:00:00Z'));
+  assert.equal(lotStatus(lot, before), 'Disponível');
+  assert.equal(lotStatus(lot, after), 'Vencido');
+  assert.equal(lotStatus({ ...lot, validade: null }, before), 'Sem validade informada');
+  assert.equal(lotStatus({ ...lot, bloqueado: true }, before), 'Bloqueado');
+  assert.equal(lotStatus({ ...lot, saldo: 0 }, before), 'Sem saldo');
+});
 
 test('deadline uses the Fortaleza day around UTC midnight', () => {
   const beforeMidnight = new Date('2026-10-23T02:59:59Z');

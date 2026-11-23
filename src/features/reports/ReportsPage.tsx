@@ -1,20 +1,74 @@
+import { withReadTimeout } from '../../lib/withReadTimeout';
+import { usePageSize } from '../../lib/usePageSize';
 import { SearchableSelect } from '../../components/SearchableSelect';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { todayInFortaleza } from '../../domain/dates';
+import { supabase } from '../../lib/client';
 import type { Item, Movement } from '../../domain/types';
 import { useActionDialog } from '../../components/ActionDialogProvider';
 import { Pagination } from '../../components/Pagination';
 import { exportExcel, fetchReport, saveFile, toCSV } from './service';
-export function ReportsPage({ items }: { items: Item[] }) {
+export function ReportsPage({
+  items,
+  onInspect,
+}: {
+  items: Item[];
+  onInspect?: (item: Item) => void;
+}) {
   const { notify } = useActionDialog();
-  const today = new Date().toLocaleDateString('sv-SE');
-  const [start, setStart] = useState(today.slice(0, 8) + '01'),
+  const [chartDimension, setChartDimension] = useState<'material' | 'sector'>('material');
+  const [chartUnit, setChartUnit] = useState('');
+  const [chartPage, setChartPage] = useState(1);
+  const [catalogSectors, setCatalogSectors] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data, error } = await supabase
+        .from('catalogo_opcoes')
+        .select('valor')
+        .eq('tipo', 'setor');
+      if (!active) return;
+      if (error) notify('Não foi possível carregar a lista de setores.');
+      else setCatalogSectors((data ?? []).map(({ valor }) => valor));
+    })();
+    return () => {
+      active = false;
+    };
+  }, [notify]);
+  const today = todayInFortaleza();
+  const firstDay = today.slice(0, 8) + '01';
+  const [start, setStart] = useState(firstDay),
     [end, setEnd] = useState(today),
     [item, setItem] = useState(''),
     [sector, setSector] = useState(''),
     [rows, setRows] = useState<Movement[]>([]),
     [busy, setBusy] = useState(false),
     [page, setPage] = useState(1),
-    [applied, setApplied] = useState('');
+    [applied, setApplied] = useState(''),
+    [appliedFilters, setAppliedFilters] = useState('');
+  const currentFilters = JSON.stringify([start, end, item, sector]);
+  const filtersChanged = Boolean(applied && appliedFilters !== currentFilters);
+  const loadReport = useCallback(
+    async (filters: Parameters<typeof fetchReport>[0]) => {
+      setBusy(true);
+      try {
+        const { start, end, item, sector } = filters;
+        setRows(await withReadTimeout(fetchReport(filters)));
+        setAppliedFilters(JSON.stringify([start, end, item, sector]));
+        setPage(1);
+        setChartPage(1);
+        setApplied([start, end].map((date) => date.split('-').reverse().join('/')).join(' a '));
+      } catch (error) {
+        notify(error instanceof Error ? error.message : String(error));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [notify],
+  );
+  useEffect(() => {
+    void loadReport({ start: firstDay, end: today, item: '', sector: '' });
+  }, [firstDay, today, loadReport]);
   const exported: (string | number)[][] = [
     [
       'Data',
@@ -57,25 +111,67 @@ export function ReportsPage({ items }: { items: Item[] }) {
       current.qty += r.quantidade;
       grouped.set(key, current);
     });
-  const pages = Math.max(1, Math.ceil(rows.length / 20));
+  const sectors = [...new Set([...grouped.values()].map((row) => row.sector))].sort();
+  const totals = new Map<
+    string,
+    { material?: Item; total: number; sectors: Map<string, number> }
+  >();
+  for (const [key, row] of grouped) {
+    const id = key.slice(0, key.indexOf('|'));
+    const entry = totals.get(id) ?? {
+      material: row.item,
+      total: 0,
+      sectors: new Map<string, number>(),
+    };
+    entry.total += row.qty;
+    entry.sectors.set(row.sector, row.qty);
+    totals.set(id, entry);
+  }
+  const chartUnits = [
+    ...new Set([...totals.values()].flatMap((row) => (row.material ? [row.material.unidade] : []))),
+  ].sort();
+  const selectedUnit = chartUnits.includes(chartUnit) ? chartUnit : chartUnits[0];
+  const chartTotals = new Map<string, { label: string; quantity: number }>();
+  for (const [id, row] of totals) {
+    if (!row.material || row.material.unidade !== selectedUnit) continue;
+    if (chartDimension === 'material') {
+      chartTotals.set(id, { label: row.material.nome, quantity: row.total });
+    } else {
+      for (const [name, quantity] of row.sectors) {
+        const current = chartTotals.get(name)?.quantity ?? 0;
+        chartTotals.set(name, {
+          label: name || 'Setor não informado',
+          quantity: current + quantity,
+        });
+      }
+    }
+  }
+  const chartRows = [...chartTotals].sort(
+    (a, b) => b[1].quantity - a[1].quantity || a[1].label.localeCompare(b[1].label, 'pt-BR'),
+  );
+  const chartMax = chartRows[0]?.[1].quantity ?? 1;
+  const matrix = [
+    ['Material', 'Unidade', ...sectors.map((name) => name || 'Não informado'), 'Total de saídas'],
+    ...Array.from(totals.values(), (row) => [
+      row.material?.nome ?? 'Material indisponível',
+      row.material?.unidade ?? '',
+      ...sectors.map((name) => row.sectors.get(name) ?? 0),
+      row.total,
+    ]),
+  ];
+  const reportPageSize = usePageSize(4, 1);
+  const chartPages = Math.max(1, Math.ceil(chartRows.length / reportPageSize));
+  const currentChartPage = Math.min(chartPage, chartPages);
+  const pages = Math.max(1, Math.ceil(rows.length / reportPageSize));
+  const currentPage = Math.min(page, pages);
   return (
     <div className="feature-stack">
       <section className="panel">
-        <h2>Relatórios por período, material e setor</h2>
         <form
           className="report-filters"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            setBusy(true);
-            try {
-              setRows(await fetchReport({ start, end, item, sector }));
-              setPage(1);
-              setApplied(`${start} a ${end}`);
-            } catch (e) {
-              notify(e instanceof Error ? e.message : String(e));
-            } finally {
-              setBusy(false);
-            }
+            if (!busy) void loadReport({ start, end, item, sector });
           }}
         >
           <label>
@@ -98,21 +194,27 @@ export function ReportsPage({ items }: { items: Item[] }) {
             </SearchableSelect>
           </label>
           <label>
-            Setor (correspondência exata)
-            <input
-              value={sector}
-              onChange={(e) => setSector(e.target.value)}
-              placeholder="Todos os setores"
-            />
+            Setor
+            <SearchableSelect value={sector} onChange={(e) => setSector(e.target.value)}>
+              <option value="">Todos os setores</option>
+              {[...new Set([...catalogSectors, ...rows.map((row) => row.setor), sector])]
+                .filter(Boolean)
+                .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+                .map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+            </SearchableSelect>
           </label>
           <button className="primary" disabled={busy}>
-            Consultar período
+            {busy ? 'Aguarde…' : 'Consultar período'}
           </button>
         </form>
         <div className="feature-actions">
           <button
             className="secondary"
-            disabled={!rows.length || busy}
+            disabled={!rows.length || busy || filtersChanged}
             onClick={() =>
               saveFile(
                 new Blob([toCSV(exported)], { type: 'text/csv;charset=utf-8' }),
@@ -124,11 +226,11 @@ export function ReportsPage({ items }: { items: Item[] }) {
           </button>
           <button
             className="secondary"
-            disabled={!rows.length || busy}
+            disabled={!rows.length || busy || filtersChanged}
             onClick={async () => {
               setBusy(true);
               try {
-                await exportExcel(exported);
+                await exportExcel(exported, matrix);
               } catch {
                 notify('Não foi possível gerar o Excel.');
               } finally {
@@ -139,69 +241,185 @@ export function ReportsPage({ items }: { items: Item[] }) {
             Exportar Excel (.xlsx)
           </button>
         </div>
-        <p className="help-text">
-          {applied
-            ? `${rows.length} registros no período ${applied}. Exportação inclui todos os resultados consultados.`
-            : 'Escolha os filtros e consulte para carregar os dados.'}
+        <p className="help-text" role="status">
+          {filtersChanged
+            ? 'Você mudou os filtros. Clique em Consultar período para atualizar a tabela, o gráfico e a exportação.'
+            : applied
+              ? `${rows.length} registros no período ${applied}. Exportação inclui todos os resultados consultados.`
+              : busy
+                ? 'Carregando relatório…'
+                : 'Use Consultar período para carregar o relatório.'}
         </p>
-        <div className="table-wrap">
-          <table role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th>Data</th>
-                <th>Material</th>
-                <th>Tipo</th>
-                <th>Quantidade</th>
-                <th>Setor</th>
-                <th>Documento / motivo</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {rows.slice((page - 1) * 20, page * 20).map((r) => (
-                <tr role="row" key={r.id}>
-                  <td role="cell" data-label="Data">
-                    {r.data_movimento || r.criado_em.slice(0, 10)}
-                  </td>
-                  <td role="cell" data-label="Material">
-                    {items.find((i) => i.id === r.insumo_id)?.nome}
-                  </td>
-                  <td role="cell" data-label="Tipo">
-                    {r.tipo}
-                  </td>
-                  <td role="cell" data-label="Quantidade">
-                    {r.quantidade} {items.find((i) => i.id === r.insumo_id)?.unidade}
-                  </td>
-                  <td role="cell" data-label="Setor">
-                    {r.setor || '—'}
-                  </td>
-                  <td role="cell" data-label="Motivo">
-                    {r.documento || '—'}
-                  </td>
+        {rows.length > 0 && (
+          <div className="table-wrap">
+            <table role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th>Data</th>
+                  <th>Material</th>
+                  <th>Tipo</th>
+                  <th>Quantidade</th>
+                  <th>Setor</th>
+                  <th>Documento / motivo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {pages > 1 && <Pagination current={page} total={pages} onChange={setPage} />}
-      </section>
-      <section className="panel">
-        <h2>Consumo por setor no período consultado</h2>
-        <p className="muted">
-          Somente saídas para consumo. Ajustes não entram no consumo e unidades diferentes não são
-          somadas.
-        </p>
-        {Array.from(grouped.values()).map((g, index) => (
-          <div key={index} className="recipient-row">
-            <span>
-              {g.item?.nome} · {g.sector || 'Não informado'}
-            </span>
-            <strong>
-              {g.qty} {g.item?.unidade}
-            </strong>
+              </thead>
+              <tbody role="rowgroup">
+                {rows
+                  .slice((currentPage - 1) * reportPageSize, currentPage * reportPageSize)
+                  .map((r) => (
+                    <tr role="row" key={r.id}>
+                      <td role="cell" data-label="Data">
+                        {r.data_movimento || r.criado_em.slice(0, 10)}
+                      </td>
+                      <td role="cell" data-label="Material">
+                        {onInspect && items.find((i) => i.id === r.insumo_id) ? (
+                          <button
+                            type="button"
+                            className="material-name-link"
+                            onClick={() => onInspect(items.find((i) => i.id === r.insumo_id)!)}
+                          >
+                            {items.find((i) => i.id === r.insumo_id)?.nome}
+                          </button>
+                        ) : (
+                          items.find((i) => i.id === r.insumo_id)?.nome
+                        )}
+                      </td>
+                      <td role="cell" data-label="Tipo">
+                        {r.tipo}
+                      </td>
+                      <td role="cell" data-label="Quantidade">
+                        {r.quantidade} {items.find((i) => i.id === r.insumo_id)?.unidade}
+                      </td>
+                      <td role="cell" data-label="Setor">
+                        {r.setor || '—'}
+                      </td>
+                      <td role="cell" data-label="Motivo">
+                        {r.documento || '—'}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-        {!grouped.size && <p>Nenhuma saída no período consultado.</p>}
+        )}
+        {pages > 1 && <Pagination current={currentPage} total={pages} onChange={setPage} />}
       </section>
+      {applied && (
+        <section className="panel report-chart" aria-labelledby="report-chart-title">
+          <h2 id="report-chart-title">
+            {chartDimension === 'material'
+              ? 'Quais materiais mais saíram?'
+              : 'Quais setores mais retiraram?'}
+          </h2>
+          <p className="help-text">
+            Período: {applied}
+            {selectedUnit && ' · Unidade: ' + selectedUnit}
+          </p>
+          {chartRows.length ? (
+            <>
+              <div className="feature-actions">
+                <div className="desk-filters" role="group" aria-label="Agrupar saídas">
+                  <button
+                    type="button"
+                    aria-pressed={chartDimension === 'material'}
+                    onClick={() => {
+                      setChartDimension('material');
+                      setChartPage(1);
+                    }}
+                  >
+                    Por material
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={chartDimension === 'sector'}
+                    onClick={() => {
+                      setChartDimension('sector');
+                      setChartPage(1);
+                    }}
+                  >
+                    Por setor
+                  </button>
+                </div>
+                {chartUnits.length > 1 && (
+                  <label>
+                    Unidade de medida
+                    <SearchableSelect
+                      value={selectedUnit}
+                      onChange={(event) => {
+                        setChartUnit(event.target.value);
+                        setChartPage(1);
+                      }}
+                    >
+                      {chartUnits.map((unit) => (
+                        <option key={unit} value={unit}>
+                          {unit}
+                        </option>
+                      ))}
+                    </SearchableSelect>
+                  </label>
+                )}
+              </div>
+              <div className="table-wrap">
+                <table aria-label="Comparação das retiradas">
+                  <thead>
+                    <tr>
+                      <th scope="col">{chartDimension === 'material' ? 'Material' : 'Setor'}</th>
+                      <th scope="col">Quantidade retirada</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {chartRows
+                      .slice(
+                        (currentChartPage - 1) * reportPageSize,
+                        currentChartPage * reportPageSize,
+                      )
+                      .map(([id, row]) => (
+                        <tr key={id}>
+                          <td data-label={chartDimension === 'material' ? 'Material' : 'Setor'}>
+                            {row.label}
+                          </td>
+                          <td data-label="Quantidade retirada">
+                            {row.quantity.toLocaleString('pt-BR')} {selectedUnit}
+                            <div className="report-chart-track" aria-hidden="true">
+                              <span style={{ width: (row.quantity / chartMax) * 100 + '%' }} />
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination current={currentChartPage} total={chartPages} onChange={setChartPage} />
+            </>
+          ) : (
+            <p className="muted">Nenhuma saída com unidade de medida disponível no período.</p>
+          )}
+        </section>
+      )}
+      {applied && (
+        <details className="panel">
+          <summary>Resumo de consumo por material</summary>
+          <p className="muted">
+            Somente saídas para consumo. Ajustes não entram no consumo e unidades diferentes não são
+            somadas.
+          </p>
+          {Array.from(totals, ([id, row]) => {
+            const max = Math.max(...row.sectors.values());
+            const leading = [...row.sectors]
+              .filter(([, qty]) => qty === max)
+              .map(([name]) => name || 'Não informado');
+            return (
+              <div key={id} className="recipient-row">
+                <strong>{row.material?.nome ?? 'Material indisponível'}</strong>
+                <span>
+                  {row.total} {row.material?.unidade} · Maior retirada: {leading.join(', ')}
+                </span>
+              </div>
+            );
+          })}
+          {!totals.size && <p>Nenhuma saída no período consultado.</p>}
+        </details>
+      )}
     </div>
   );
 }
