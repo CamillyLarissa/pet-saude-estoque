@@ -1,26 +1,57 @@
+import { usePagedList } from '../../lib/usePageSize';
+import { Pagination } from '../../components/Pagination';
 import { SearchableSelect } from '../../components/SearchableSelect';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Bell, FlaskConical, Mail, RefreshCw } from 'lucide-react';
+import { Check, CircleHelp, FlaskConical, Mail, Plus } from 'lucide-react';
 import { useActionDialog } from '../../components/ActionDialogProvider';
 import { renderAlertEmail } from '../../../supabase/functions/_shared/email';
 import { alertsService } from './service';
+import { ExpiryTutorial } from './ExpiryTutorial';
+import { supabase } from '../../lib/client';
+import { withReadTimeout } from '../../lib/withReadTimeout';
 import type { Alert, Mail as MailRecord, Recipient, Settings } from './service';
-import type { Item } from '../../domain/types';
+import type { Item, Lot } from '../../domain/types';
+import { lotExpiryLabel, todayInFortaleza } from '../../domain/dates';
 
 // Keep email controls available for a future release.
 const EMAIL_UI_ENABLED = false;
 
+const severityLabels = { info: 'Informativo', aviso: 'Atenção', critico: 'Crítico' };
+const stateLabels = {
+  aberto: 'Não lido',
+  reconhecido: 'Lido',
+  resolvido: 'Resolvido',
+};
+
 type Props = {
+  onDemoNavigation: () => void;
+  lots: Lot[];
   alerts: Alert[];
+  authorNames: Readonly<Record<string, string>>;
   items: Item[];
   admin: boolean;
   mode: 'central' | 'demo' | 'settings';
+  settingsSection?: 'alerts' | 'consumption';
   onChange: () => Promise<void>;
-  onRequest: (item: string, alert: string) => void;
+  replenishmentVersion?: number;
+  onInspect: (alert: Alert, action?: 'request' | 'material') => void;
 };
-export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: Props) {
+export function AlertsPage({
+  alerts,
+  authorNames,
+  items,
+  lots,
+  admin,
+  mode,
+  settingsSection = 'alerts',
+  replenishmentVersion,
+  onChange,
+  onInspect,
+  onDemoNavigation,
+}: Props) {
   const { notify, confirmAction } = useActionDialog();
+  const alertGuide = useRef<HTMLDialogElement>(null);
   const [events, setEvents] = useState<
     {
       id: number;
@@ -63,7 +94,9 @@ export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: 
     }
     setRecipients(a.data || []);
     setMails(b.data || []);
-    setConfig(c.data);
+    setConfig(
+      c.data && { ...c.data, validade_dias: [...c.data.validade_dias].sort((a, b) => b - a) },
+    );
     setAttempts(d.data || []);
   }, [admin, notify]);
   useEffect(() => {
@@ -106,122 +139,337 @@ export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: 
       })
     : null;
   const activeRecipients = recipients.filter((r) => r.ativo && r.demonstracao);
+  const today = todayInFortaleza();
+  const lotsById = new Map(lots.map((lot) => [lot.id, lot]));
+  const [urgency, setUrgency] = useState('');
+  const [subject, setSubject] = useState('');
+  const activeLot = (alert: Alert) =>
+    alert.lote_id && alert.estado !== 'resolvido' ? lotsById.get(alert.lote_id) : undefined;
+  const isExpired = (lot: Lot | undefined) => Boolean(lot?.validade && lot.validade < today);
+  const visible = usePagedList(
+    alerts.filter(
+      (a) =>
+        !a.demonstracao &&
+        (!urgency || urgency === (isExpired(activeLot(a)) ? 'critico' : a.severidade)) &&
+        (a.estado === 'resolvido') === (filter === 'resolvidos') &&
+        (!subject ||
+          (subject === 'estoque' && (a.tipo === 'baixo' || a.tipo === 'zerado')) ||
+          (subject === 'validade' && (a.tipo === 'vencido' || a.tipo.startsWith('validade_'))) ||
+          (subject === 'reposicao' && a.tipo === 'reposicao')),
+    ),
+    3,
+    1,
+  );
+  const stockAlertMaterials = JSON.stringify(
+    [
+      ...new Set(
+        visible.items.flatMap((alert) =>
+          alert.insumo_id && (alert.tipo === 'baixo' || alert.tipo === 'zerado')
+            ? [alert.insumo_id]
+            : [],
+        ),
+      ),
+    ].sort(),
+  );
+  const [replenishments, setReplenishments] = useState<{
+    key: string;
+    version?: number;
+    materials: Set<string>;
+  }>();
+  useEffect(() => {
+    const ids: string[] = JSON.parse(stockAlertMaterials);
+    if (mode !== 'central' || !ids.length) return;
+    let current = true;
+    void (async () => {
+      try {
+        const result = await withReadTimeout(
+          supabase
+            .from('reposicoes')
+            .select('insumo_id,status')
+            .in('insumo_id', ids)
+            .in('status', ['aberta', 'em_andamento']),
+        );
+        if (current && !result.error) {
+          setReplenishments({
+            key: stockAlertMaterials,
+            version: replenishmentVersion,
+            materials: new Set(
+              result.data
+                .filter(
+                  (request) => request.status === 'aberta' || request.status === 'em_andamento',
+                )
+                .map((request) => request.insumo_id),
+            ),
+          });
+        }
+      } catch {
+        // The neutral action still opens the material when requests are unavailable.
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [mode, stockAlertMaterials, replenishmentVersion]);
   return (
     <div className="feature-stack">
       {mode === 'central' && (
-        <section className="panel">
-          <div className="panel-title">
-            <div>
-              <h2>
-                <Bell size={21} /> Central de notificações
-              </h2>
-              <p className="muted">
-                Reconhecer registra a leitura. Alertas operacionais são resolvidos automaticamente
-                quando a causa deixa de existir.
-              </p>
-            </div>
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  check(await alertsService.evaluate());
-                })
-              }
-            >
-              <RefreshCw size={18} /> Verificar agora
-            </button>
-          </div>
-          <label className="filter-label">
-            Exibir
-            <SearchableSelect value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="ativos">Ativos</option>
-              <option value="todos">Histórico recente (até 200)</option>
-              <option value="demo">Demonstrações</option>
-            </SearchableSelect>
-          </label>
-          <div className="notification-list">
-            {alerts
-              .filter(
-                (a) =>
-                  filter === 'todos' ||
-                  (filter === 'demo' && a.demonstracao) ||
-                  (filter === 'ativos' && a.estado !== 'resolvido'),
-              )
-              .map((a) => (
-                <article key={a.id} className={'notification-card ' + a.severidade}>
-                  <div className="panel-title">
-                    <h3>{a.titulo}</h3>
-                    <span className="tag neutral">
-                      {a.severidade} · {a.estado}
-                    </span>
-                  </div>
-                  <p>{a.descricao}</p>
-                  <small>
-                    {new Date(a.detectado_em).toLocaleString('pt-BR')}
-                    {a.demonstracao ? ' · DEMONSTRAÇÃO ISOLADA' : ''}
-                  </small>
-                  <details>
-                    <summary>Histórico do alerta</summary>
-                    {events
-                      .filter((e) => e.notificacao_id === a.id)
-                      .map((e) => (
-                        <p key={e.id}>
-                          {new Date(e.criado_em).toLocaleString('pt-BR')} · {e.estado} ·{' '}
-                          {e.severidade}
-                          <br />
-                          {e.descricao}
-                        </p>
-                      ))}
-                  </details>
-                  <div className="feature-actions">
-                    {!a.demonstracao && a.insumo_id && a.estado !== 'resolvido' && (
-                      <button className="secondary" onClick={() => onRequest(a.insumo_id!, a.id)}>
-                        Registrar providência
-                      </button>
-                    )}
-                    {a.estado === 'aberto' && (
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => check(await alertsService.acknowledge(a.id)))
-                        }
-                      >
-                        Reconhecer
-                      </button>
-                    )}
-                    {a.demonstracao && admin && a.estado !== 'resolvido' && (
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            if (
-                              await confirmAction({
-                                title: 'Encerrar demonstração?',
-                                description:
-                                  'O alerta será resolvido e o histórico ficará disponível.',
-                                confirmLabel: 'Encerrar demonstração',
-                              })
-                            )
-                              check(await alertsService.resolveDemo(a.id));
-                          })
-                        }
-                      >
-                        Encerrar demonstração
-                      </button>
-                    )}
-                  </div>
-                </article>
+        <section className="alerts-inbox" aria-label="Lista de alertas">
+          <div className="alerts-toolbar">
+            <div className="desk-filters" role="group" aria-label="Situação do alerta">
+              {[
+                ['ativos', 'Pendentes'],
+                ['resolvidos', 'Resolvidos'],
+              ].map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={filter === value}
+                  onClick={() => {
+                    setFilter(value);
+                    visible.pagination.onChange(1);
+                  }}
+                >
+                  {label}
+                </button>
               ))}
+            </div>
+            <div className="alerts-filter-controls">
+              <label className="alerts-urgency-filter">
+                Assunto
+                <SearchableSelect
+                  value={subject}
+                  onChange={(event) => {
+                    setSubject(event.target.value);
+                    visible.pagination.onChange(1);
+                  }}
+                >
+                  <option value="">Todos</option>
+                  <option value="estoque">Estoque</option>
+                  <option value="validade">Vencimentos</option>
+                  <option value="reposicao">Reposição</option>
+                </SearchableSelect>
+              </label>
+              <label className="alerts-urgency-filter">
+                Urgência
+                <SearchableSelect
+                  value={urgency}
+                  onChange={(event) => {
+                    setUrgency(event.target.value);
+                    visible.pagination.onChange(1);
+                  }}
+                >
+                  <option value="">Todas</option>
+                  <option value="critico">Crítico</option>
+                  <option value="aviso">Atenção</option>
+                  <option value="info">Informativo</option>
+                </SearchableSelect>
+              </label>
+              <button
+                type="button"
+                className="secondary icon-button alerts-guide-toggle"
+                aria-label="Como ler os alertas"
+                title="Como ler os alertas"
+                aria-haspopup="dialog"
+                aria-controls="alerts-guide"
+                onClick={() => alertGuide.current?.showModal()}
+              >
+                <CircleHelp size={20} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          {!alerts.length && (
-            <p className="empty">
-              Nenhum alerta registrado. Use “Verificar agora” para avaliar o estoque.
+          <dialog
+            ref={alertGuide}
+            id="alerts-guide"
+            className="modal alerts-guide"
+            aria-labelledby="alerts-guide-title"
+          >
+            <div className="modal-title">
+              <h2 id="alerts-guide-title">Como ler os alertas</h2>
+            </div>
+            <dl>
+              <dt>Crítico</dt>
+              <dd>
+                Confira primeiro. Pode indicar falta de estoque ou um lote vencido ou prestes a
+                vencer.
+              </dd>
+              <dt>Atenção</dt>
+              <dd>Confira assim que puder. Pode indicar estoque baixo ou reposição pendente.</dd>
+              <dt>Informativo</dt>
+              <dd>Aviso para consulta.</dd>
+            </dl>
+            <p>
+              Marcar como lido registra quem viu o aviso. Ele continua em Pendentes até a situação
+              ser resolvida.
+            </p>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => alertGuide.current?.close()}
+              >
+                Fechar
+              </button>
+            </div>
+          </dialog>
+          {visible.items.length > 0 && (
+            <div className="table-wrap alerts-table">
+              <table role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col">Alerta</th>
+                    <th scope="col">Urgência</th>
+                    <th scope="col">Ações</th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {visible.items.map((a) => {
+                    const lot = activeLot(a);
+                    const listedLot = a.lote_id ? lotsById.get(a.lote_id) : undefined;
+                    const expired = isExpired(lot);
+                    const lotWasExpired = expired || a.tipo === 'vencido';
+                    const severity = expired ? 'critico' : a.severidade;
+                    const reader = a.reconhecido_por ? authorNames[a.reconhecido_por] : undefined;
+                    const material = expired
+                      ? items.find((item) => item.id === a.insumo_id)
+                      : undefined;
+                    const stockAlert = a.tipo === 'baixo' || a.tipo === 'zerado';
+                    const knownRequests =
+                      stockAlert &&
+                      replenishments?.key === stockAlertMaterials &&
+                      replenishments?.version === replenishmentVersion;
+                    const hasRequest =
+                      knownRequests && replenishments.materials.has(a.insumo_id ?? '');
+                    const requestAction =
+                      knownRequests &&
+                      !hasRequest &&
+                      a.estado !== 'resolvido' &&
+                      items.some((item) => item.id === a.insumo_id);
+                    return (
+                      <tr role="row" key={a.id}>
+                        <td role="cell" data-label="Alerta">
+                          <strong className="alerts-row-title">
+                            {material ? `Lote vencido: ${material.nome}` : a.titulo}
+                          </strong>
+                          <div className="alerts-row-meta">
+                            {listedLot?.validade && (
+                              <span className="alerts-meta">
+                                Lote {listedLot.numero} · validade{' '}
+                                {listedLot.validade.split('-').reverse().join('/')}
+                              </span>
+                            )}
+                            <span className="alerts-state" data-state={a.estado}>
+                              {a.estado === 'reconhecido' && reader
+                                ? 'Lido por ' + reader
+                                : stateLabels[a.estado]}
+                            </span>
+                            <details className="alerts-history">
+                              <summary aria-label={`Detalhes: ${a.titulo}`}>Detalhes</summary>
+                              <div className="alerts-description">
+                                {lot?.validade
+                                  ? `Lote ${lot.numero} · ${lotExpiryLabel(lot.validade, today)}.${expired ? ' Não utilizar.' : ''}`
+                                  : a.descricao}
+                              </div>
+                              <div className="alerts-meta">
+                                <time dateTime={a.detectado_em}>
+                                  {new Date(a.detectado_em).toLocaleDateString('pt-BR', {
+                                    timeZone: 'America/Fortaleza',
+                                  })}
+                                </time>
+                              </div>
+                              {a.estado === 'reconhecido' && (
+                                <p>A leitura foi registrada. O alerta segue pendente.</p>
+                              )}
+                              {events
+                                .filter((e) => e.notificacao_id === a.id)
+                                .map((e) => (
+                                  <p key={e.id}>
+                                    {new Date(e.criado_em).toLocaleString('pt-BR')} · {e.estado} ·{' '}
+                                    {e.severidade}
+                                    <br />
+                                    {e.descricao}
+                                  </p>
+                                ))}
+                            </details>
+                          </div>
+                        </td>
+                        <td role="cell" data-label="Urgência">
+                          <span
+                            className="alerts-status"
+                            data-severity={severity}
+                            data-state={a.estado}
+                          >
+                            {severityLabels[severity]}
+                          </span>
+                        </td>
+                        <td role="cell" data-label="Ações">
+                          <div className="alerts-actions">
+                            {a.insumo_id && (
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() =>
+                                  onInspect(
+                                    a,
+                                    requestAction
+                                      ? 'request'
+                                      : a.lote_id || a.tipo === 'reposicao' || hasRequest
+                                        ? undefined
+                                        : 'material',
+                                  )
+                                }
+                              >
+                                {a.lote_id
+                                  ? lotWasExpired
+                                    ? 'Ver lote vencido'
+                                    : 'Ver validade do lote'
+                                  : a.tipo === 'reposicao' || hasRequest
+                                    ? 'Acompanhar reposição'
+                                    : requestAction
+                                      ? 'Solicitar reposição'
+                                      : 'Ver material'}
+                              </button>
+                            )}
+                            {a.estado === 'aberto' && (
+                              <button
+                                type="button"
+                                className="secondary icon-button alerts-read"
+                                aria-label={`Marcar como lido: ${a.titulo}`}
+                                title="Marcar como lido"
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(async () => check(await alertsService.acknowledge(a.id)))
+                                }
+                              >
+                                <Check size={18} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {visible.items.length === 0 && (
+            <p className="muted">
+              {subject || urgency
+                ? 'Nenhum alerta com esses filtros.'
+                : filter === 'ativos'
+                  ? 'Nenhum alerta pendente.'
+                  : 'Nenhum alerta resolvido.'}
             </p>
           )}
+          {visible.pagination.total > 1 && <Pagination {...visible.pagination} />}
         </section>
+      )}
+      {mode === 'demo' && (
+        <>
+          <button type="button" className="text-button" onClick={onDemoNavigation}>
+            Voltar às notificações
+          </button>
+        </>
       )}
       {mode === 'demo' && admin && (
         <>
@@ -265,6 +513,39 @@ export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: 
               </button>
             </form>
           </section>
+          {alerts.some((a) => a.demonstracao && a.estado !== 'resolvido') && (
+            <section className="panel">
+              <h2>Simulações ativas</h2>
+              {alerts
+                .filter((a) => a.demonstracao && a.estado !== 'resolvido')
+                .map((a) => (
+                  <div className="feature-actions" key={a.id}>
+                    <span>{a.titulo.replace(/^\[DEMONSTRAÇÃO\] /, '')}</span>
+
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          if (
+                            await confirmAction({
+                              title: 'Encerrar demonstração?',
+                              description:
+                                'O alerta será resolvido e o histórico ficará disponível.',
+                              confirmLabel: 'Encerrar demonstração',
+                            })
+                          )
+                            check(await alertsService.resolveDemo(a.id));
+                        })
+                      }
+                    >
+                      Encerrar demonstração
+                    </button>
+                  </div>
+                ))}
+            </section>
+          )}
           {EMAIL_UI_ENABLED && (
             <section className="panel">
               <h2>
@@ -340,19 +621,20 @@ export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: 
       )}
       {mode === 'settings' && admin && (
         <>
-          <section className="panel">
-            <h2>Configuração dos alarmes</h2>
-            <p className="muted">
-              Defina quando o sistema deve avisar sobre vencimentos e reposições. Os avisos aparecem
-              no sino de notificações da topbar; o envio por e-mail continua desabilitado.
-            </p>
+          <section
+            className="panel stock-settings-panel"
+            aria-label={
+              settingsSection === 'alerts' ? 'Configurações de alertas' : 'Configurações de consumo'
+            }
+          >
             {config && (
               <form
-                className="feature-form"
+                className="feature-form stock-alert-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(async () => {
                     if (
+                      settingsSection === 'alerts' &&
                       !(await confirmAction({
                         title: 'Salvar configurações de alertas?',
                         description: config.email_ativo
@@ -362,77 +644,148 @@ export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: 
                       }))
                     )
                       return;
-                    check(await alertsService.saveSettings(config));
+                    const saved = await alertsService.settings();
+                    check(saved);
+                    if (!saved.data) throw new Error('Configuração indisponível.');
+                    const settings =
+                      settingsSection === 'consumption'
+                        ? { ...saved.data, consumo_dias: config.consumo_dias }
+                        : { ...config, consumo_dias: saved.data.consumo_dias };
+                    check(await alertsService.saveSettings(settings));
                     notify('Configuração salva.', 'success');
                   });
                 }}
               >
-                <label>
-                  Janelas de validade (dias, separadas por vírgula)
-                  <input
-                    required
-                    aria-describedby="validity-windows-help"
-                    defaultValue={config.validade_dias.join(',')}
-                    onChange={(e) =>
-                      setConfig({ ...config, validade_dias: e.target.value.split(',').map(Number) })
-                    }
-                  />
-                  <span id="validity-windows-help" className="help-text">
-                    Antecedência para avisar sobre lotes com saldo. Exemplo: 30,15,7 cria faixas de
-                    até 30, 15 e 7 dias antes do vencimento. O aviso muda conforme a data se
-                    aproxima; lotes vencidos recebem um alerta crítico.
-                  </span>
-                </label>
-                {EMAIL_UI_ENABLED && (
-                  <label>
-                    Intervalo mínimo de e-mail por alerta (minutos)
+                {settingsSection === 'alerts' && (
+                  <>
+                    <fieldset className="expiry-settings" aria-describedby="validity-windows-help">
+                      <legend>Aviso de vencimento</legend>
+                      <span id="validity-windows-help" className="help-text">
+                        Escolha quando o aviso aparece pela primeira vez e quando ele é atualizado.
+                      </span>
+                      <div className="expiry-settings-fields">
+                        {config.validade_dias.map((days, index) => (
+                          <div className="expiry-settings-field" key={index}>
+                            <label>
+                              <span className="expiry-settings-label">
+                                {index ===
+                                config.validade_dias.indexOf(Math.max(...config.validade_dias))
+                                  ? 'Primeiro aviso'
+                                  : 'Atualizar aviso'}
+                              </span>
+                              <span>Quando faltarem</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={365}
+                                required
+                                autoFocus={days === 0}
+                                aria-label={`Antecedência do aviso ${index + 1} em dias`}
+                                value={days || ''}
+                                onChange={(event) => {
+                                  const value = Number(event.target.value);
+                                  setConfig({
+                                    ...config,
+                                    validade_dias: config.validade_dias.map((day, position) =>
+                                      position === index ? value : day,
+                                    ),
+                                  });
+                                }}
+                              />
+                              <span>dias</span>
+                            </label>
+                            {config.validade_dias.length > 1 && (
+                              <button
+                                type="button"
+                                className="text-button expiry-settings-remove"
+                                aria-label={`Remover prazo ${index + 1}`}
+                                onClick={() =>
+                                  setConfig({
+                                    ...config,
+                                    validade_dias: config.validade_dias.filter(
+                                      (_, position) => position !== index,
+                                    ),
+                                  })
+                                }
+                              >
+                                Remover
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        {config.validade_dias.length < 10 && (
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={config.validade_dias.some(
+                              (days) => !Number.isInteger(days) || days < 1 || days > 365,
+                            )}
+                            onClick={() =>
+                              setConfig({ ...config, validade_dias: [...config.validade_dias, 0] })
+                            }
+                          >
+                            <Plus size={16} aria-hidden="true" /> Adicionar outro prazo
+                          </button>
+                        )}
+                      </div>
+                      <ExpiryTutorial />
+                    </fieldset>
+                    {EMAIL_UI_ENABLED && (
+                      <label>
+                        Intervalo mínimo de e-mail por alerta (minutos)
+                        <input
+                          type="number"
+                          min={15}
+                          max={10080}
+                          required
+                          value={config.intervalo_email_minutos}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              intervalo_email_minutos: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                    )}
+                    <label className="stock-setting-row">
+                      <span>Aviso de reposição pendente</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={config.reposicao_dias}
+                        aria-describedby="replenishment-window-help"
+                        onChange={(e) =>
+                          setConfig({ ...config, reposicao_dias: Number(e.target.value) })
+                        }
+                      />
+                      <span id="replenishment-window-help" className="help-text">
+                        Dias após o pedido ou na data prevista, se ela chegar antes.
+                      </span>
+                    </label>
+                  </>
+                )}
+                {settingsSection === 'consumption' && (
+                  <label className="stock-setting-row">
+                    <span>Período do consumo médio</span>
                     <input
                       type="number"
-                      min={15}
-                      max={10080}
+                      min={1}
+                      max={365}
                       required
-                      value={config.intervalo_email_minutos}
+                      value={config.consumo_dias}
+                      aria-describedby="consumption-window-help"
                       onChange={(e) =>
-                        setConfig({ ...config, intervalo_email_minutos: Number(e.target.value) })
+                        setConfig({ ...config, consumo_dias: Number(e.target.value) })
                       }
                     />
+                    <span id="consumption-window-help" className="help-text">
+                      Dias de retiradas usados para calcular a média diária.
+                    </span>
                   </label>
                 )}
-                <label>
-                  Pendência de reposição após (dias)
-                  <input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={config.reposicao_dias}
-                    aria-describedby="replenishment-window-help"
-                    onChange={(e) =>
-                      setConfig({ ...config, reposicao_dias: Number(e.target.value) })
-                    }
-                  />
-                  <span id="replenishment-window-help" className="help-text">
-                    Tempo, contado desde a criação, para sinalizar uma solicitação ainda aberta ou
-                    em andamento. Exemplo: 7 gera um aviso após 7 dias. Se o prazo informado na
-                    solicitação chegar antes, o aviso aparece nesse prazo.
-                  </span>
-                </label>
-                <label>
-                  Janela do consumo médio (dias)
-                  <input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={config.consumo_dias}
-                    aria-describedby="consumption-window-help"
-                    onChange={(e) => setConfig({ ...config, consumo_dias: Number(e.target.value) })}
-                  />
-                  <span id="consumption-window-help" className="help-text">
-                    Período usado para calcular o consumo médio diário a partir das saídas. Exemplo:
-                    30 considera os últimos 30 dias e divide a quantidade consumida por 30, ajudando
-                    a estimar por quantos dias o saldo pode durar.
-                  </span>
-                </label>
-                {EMAIL_UI_ENABLED && (
+                {settingsSection === 'alerts' && EMAIL_UI_ENABLED && (
                   <label className="check-label">
                     <input
                       type="checkbox"
@@ -443,15 +796,11 @@ export function AlertsPage({ alerts, items, admin, mode, onChange, onRequest }: 
                   </label>
                 )}
                 <button className="primary" disabled={busy}>
-                  Salvar parâmetros
+                  Salvar
                 </button>
-                <p className="help-text">
-                  Estoque baixo e estoque zerado usam o estoque mínimo definido em cada material.
-                  Salvar estes parâmetros atualiza os alarmes, sem alterar os saldos.
-                </p>
               </form>
             )}
-            {EMAIL_UI_ENABLED && (
+            {settingsSection === 'alerts' && EMAIL_UI_ENABLED && (
               <>
                 {' '}
                 <button

@@ -9,6 +9,8 @@ export function Pagination({
   total: number;
   onChange: (value: number) => void;
 }) {
+  if (total <= 1) return null;
+
   return (
     <nav className="pagination" aria-label="Páginas da lista">
       <button className="secondary" disabled={current === 1} onClick={() => onChange(current - 1)}>

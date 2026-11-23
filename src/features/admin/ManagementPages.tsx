@@ -1,7 +1,9 @@
+import { usePagedList } from '../../lib/usePageSize';
+import { Pagination } from '../../components/Pagination';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { AccountSecurity } from './AccountSecurity';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { todayInFortaleza, validReplenishmentDeadline } from '../../domain/dates';
 import type { Item, Profile } from '../../domain/types';
 import { supabase } from '../../lib/client';
@@ -67,28 +69,45 @@ function auditValue(value: unknown): string {
   return labels[String(value)] || String(value);
 }
 
+const requestStatusLabels: Record<string, string> = {
+  aberta: 'A solicitar',
+  em_andamento: 'Aguardando entrega',
+  resolvida: 'Encerrada',
+};
+
 type Request = {
   id: string;
   insumo_id: string;
   quantidade: number;
+  quantidade_recebida?: number;
   providencia: string;
   prazo: string;
   status: string;
   observacao: string;
   responsavel: string | null;
+  criado_em: string;
+  resolvido_em: string | null;
 };
 export function ReplenishmentsPage({
   items,
-  canEdit,
+  showList,
+  canManage,
+  receiptVersion,
+  onReceive,
   onChange,
   seed,
   onSeedConsumed,
+  onInspect,
 }: {
   items: Item[];
-  canEdit: boolean;
+  showList: boolean;
+  canManage: boolean;
+  receiptVersion: number;
+  onReceive: (request: { id: string; itemId: string; remaining: number }) => void;
   onChange: () => Promise<void>;
-  seed?: { item: string; alert: string };
+  seed?: { item: string; alert: string | null };
   onSeedConsumed: () => void;
+  onInspect?: (item: Item) => void;
 }) {
   const { notify, confirmAction } = useActionDialog();
   const [people, setPeople] = useState<{ id: string; nome: string }[]>([]);
@@ -104,7 +123,6 @@ export function ReplenishmentsPage({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const initialForm = useRef('');
-  const seedItem = useRef('');
   const closing = useRef(false);
   const openForm = (id = '', alert: string | null = null) => {
     setItem(id);
@@ -113,7 +131,6 @@ export function ReplenishmentsPage({
     setDeadline('');
     setResponsible('');
     setSourceAlert(alert);
-    seedItem.current = id;
     initialForm.current = JSON.stringify([id, 1, '', '', '']);
     setFormOpen(true);
   };
@@ -165,7 +182,7 @@ export function ReplenishmentsPage({
   }, [notify]);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, receiptVersion]);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -179,41 +196,9 @@ export function ReplenishmentsPage({
       setBusy(false);
     }
   };
+  const requests = usePagedList(rows, 5, 5);
   return (
-    <div className="feature-stack">
-      <section className="panel">
-        <div className="panel-title">
-          <div>
-            <h2>Materiais que precisam de reposição</h2>
-            <p className="muted">
-              Selecione um material para registrar a quantidade e o prazo de reposição.
-            </p>
-          </div>
-          <button
-            className="primary"
-            onClick={() => openForm()}
-            disabled={!items.some((i) => i.ativo)}
-          >
-            <Plus size={18} aria-hidden="true" /> Nova solicitação
-          </button>
-        </div>
-        {items
-          .filter(
-            (i) =>
-              i.ativo &&
-              (i.saldo === 0 || (i.estoque_minimo !== null && i.saldo <= i.estoque_minimo)),
-          )
-          .map((i) => (
-            <div className="recipient-row" key={i.id}>
-              <span>
-                {i.nome} · {i.saldo} {i.unidade} disponíveis · mínimo {i.estoque_minimo}
-              </span>
-              <button className="secondary" onClick={() => openForm(i.id)}>
-                Solicitar reposição
-              </button>
-            </div>
-          ))}
-      </section>
+    <div className={showList ? 'feature-stack' : undefined}>
       {formOpen && (
         <dialog
           ref={dialogRef}
@@ -228,7 +213,8 @@ export function ReplenishmentsPage({
             <div>
               <h2 id="replenishment-title">Solicitar reposição</h2>
               <p className="muted">
-                Defina o que precisa ser reposto e acompanhe a solicitação nesta tela.
+                Registre o pedido que a equipe vai fazer. O envio ao almoxarifado é feito pelo canal
+                que a UBS já usa.
               </p>
             </div>
             <button
@@ -258,9 +244,9 @@ export function ReplenishmentsPage({
                   p_providencia: action,
                   p_prazo: deadline,
                   p_responsavel: responsible || null,
-                  p_alerta: sourceAlert && seedItem.current === item ? sourceAlert : null,
+                  p_alerta: sourceAlert,
                 });
-                if (r.error) throw r.error;
+                if (r.error) throw new Error(r.error.message);
                 setAction('');
                 setFormOpen(false);
                 notify('Solicitação de reposição registrada.', 'success');
@@ -269,16 +255,7 @@ export function ReplenishmentsPage({
           >
             <label>
               Material
-              <SearchableSelect value={item} required onChange={(e) => setItem(e.target.value)}>
-                <option value="">Selecione</option>
-                {items
-                  .filter((i) => i.ativo)
-                  .map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.nome}
-                    </option>
-                  ))}
-              </SearchableSelect>
+              <input readOnly value={items.find((material) => material.id === item)?.nome ?? ''} />
             </label>
             <div className="form-grid">
               <label>
@@ -321,12 +298,12 @@ export function ReplenishmentsPage({
               />
             </label>
             <label>
-              Responsável (opcional)
+              Responsável pelo acompanhamento (opcional)
               <SearchableSelect
                 value={responsible}
                 onChange={(e) => setResponsible(e.target.value)}
               >
-                <option value="">Não atribuído</option>
+                <option value="">Não atribuído (opcional)</option>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nome}
@@ -334,6 +311,10 @@ export function ReplenishmentsPage({
                 ))}
               </SearchableSelect>
             </label>
+            <p className="help-text">
+              Opcional. Se uma pessoa cuida de todo o estoque da unidade, não é necessário
+              selecionar um responsável a cada pedido.
+            </p>
             <div className="feature-actions">
               <button
                 type="button"
@@ -350,72 +331,173 @@ export function ReplenishmentsPage({
           </form>
         </dialog>
       )}
-      <section className="panel">
-        <h2>Acompanhamento das solicitações</h2>
-        {rows.map((r) => (
-          <article className="notification-card" key={r.id}>
-            <strong>
-              {items.find((i) => i.id === r.insumo_id)?.nome} · {r.quantidade} solicitados
-            </strong>
-            <p>{r.providencia}</p>
-            <p>
-              Prazo: {r.prazo} · {r.status} · Responsável:{' '}
-              {people.find((p) => p.id === r.responsavel)?.nome || 'não atribuído'}
-            </p>
-            <p>{r.observacao}</p>
-            {canEdit && (
-              <form
-                className="feature-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = new FormData(e.currentTarget);
-                  void run(async () => {
-                    const state = String(form.get('state'));
-                    if (
-                      !(await confirmAction({
-                        title: 'Atualizar solicitação?',
-                        description: `A solicitação passará para ${state}. A providência ficará no histórico.`,
-                        confirmLabel: 'Atualizar status',
-                      }))
-                    )
-                      return;
-                    const result = await supabase.rpc('atualizar_reposicao', {
-                      p_id: r.id,
-                      p_status: state,
-                      p_observacao: String(form.get('note')),
-                    });
-                    if (result.error) throw result.error;
-                    notify('Solicitação atualizada.', 'success');
-                  });
-                }}
-              >
-                <label>
-                  Status
-                  <SearchableSelect name="state" defaultValue={r.status}>
-                    <option value="aberta">Aberta</option>
-                    <option value="em_andamento">Em andamento</option>
-                    <option value="resolvida">Resolvida</option>
-                  </SearchableSelect>
-                </label>
-                <label>
-                  Providência / justificativa
-                  <input name="note" required minLength={3} />
-                </label>
-                <button className="secondary" disabled={busy}>
-                  Atualizar status
-                </button>
-              </form>
-            )}
-          </article>
-        ))}
-        {!rows.length && <p>Nenhuma solicitação registrada.</p>}
-      </section>
+      {showList && (
+        <section aria-label="Solicitações de reposição">
+          <p className="help-text">
+            {canManage
+              ? 'Envie o pedido pelo canal do almoxarifado. Registre o envio aqui e, quando o material chegar, registre o recebimento.'
+              : 'Você pode acompanhar os pedidos aqui. O responsável pelo estoque ou o administrador marca o pedido como solicitado e registra a entrega.'}
+          </p>
+          {rows.length > 0 ? (
+            <div className="table-wrap replenishment-table">
+              <table role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col">Material</th>
+                    <th scope="col">Quantidade</th>
+                    <th scope="col">Prazo</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">Responsável</th>
+                    {canManage && <th scope="col">Ações</th>}
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {requests.items.map((request) => {
+                    const material = items.find((item) => item.id === request.insumo_id);
+                    const responsible = people.find((person) => person.id === request.responsavel);
+                    const received = request.quantidade_recebida ?? 0;
+                    const remaining = request.quantidade - received;
+                    const status =
+                      request.status === 'resolvida' && remaining === 0
+                        ? 'Recebido'
+                        : (requestStatusLabels[request.status] ?? request.status);
+                    const pending = request.status !== 'resolvida';
+                    const today = todayInFortaleza();
+                    const overdue = pending && request.prazo < today;
+                    const elapsed = Math.max(
+                      0,
+                      (Date.parse(today) -
+                        Date.parse(todayInFortaleza(new Date(request.criado_em)))) /
+                        86400000,
+                    );
+                    return (
+                      <tr role="row" key={request.id}>
+                        <td role="cell" data-label="Material">
+                          {material && onInspect ? (
+                            <button
+                              type="button"
+                              className="material-name-link"
+                              onClick={() => onInspect(material)}
+                            >
+                              {material.nome}
+                            </button>
+                          ) : (
+                            (material?.nome ?? 'Material indisponível')
+                          )}
+                          {request.providencia?.trim() && (
+                            <div className="help-text">{request.providencia}</div>
+                          )}
+                          {request.observacao?.trim() && (
+                            <div className="help-text">{request.observacao}</div>
+                          )}
+                        </td>
+                        <td role="cell" data-label="Quantidade">
+                          {request.quantidade} {material?.unidade}
+                          {received > 0 && (
+                            <div className="help-text">
+                              {received} de {request.quantidade} recebidos
+                            </div>
+                          )}
+                        </td>
+                        <td role="cell" data-label="Prazo">
+                          {request.prazo?.split('-').reverse().join('/') || 'Sem prazo'}
+                        </td>
+                        <td role="cell" data-label="Situação">
+                          <span>{status}</span>
+                          {overdue && (
+                            <div className="help-text replenishment-overdue">Prazo vencido</div>
+                          )}
+                          {pending && !overdue && (
+                            <div className="help-text">
+                              {elapsed === 0
+                                ? 'Hoje'
+                                : `${elapsed} ${elapsed === 1 ? 'dia' : 'dias'} em aberto`}
+                            </div>
+                          )}
+                          {!pending && request.resolvido_em && (
+                            <div className="help-text">
+                              {new Date(request.resolvido_em).toLocaleDateString('pt-BR', {
+                                timeZone: 'America/Fortaleza',
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        <td role="cell" data-label="Responsável">
+                          {responsible?.nome ||
+                            (request.responsavel ? 'Nome indisponível' : 'Sem responsável')}
+                        </td>
+                        {canManage && (
+                          <td role="cell" data-label="Ações">
+                            {request.status === 'aberta' && (
+                              <button
+                                type="button"
+                                className="text-button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(async () => {
+                                    const observation = request.observacao?.trim();
+                                    const { error } = await supabase.rpc('atualizar_reposicao', {
+                                      p_id: request.id,
+                                      p_status: 'em_andamento',
+                                      p_observacao:
+                                        observation && observation.length >= 3
+                                          ? request.observacao
+                                          : 'Pedido solicitado ao almoxarifado.',
+                                    });
+                                    if (error) throw new Error(error.message);
+                                    notify('Pedido marcado como solicitado.', 'success');
+                                  })
+                                }
+                              >
+                                Registrar envio ao almoxarifado
+                              </button>
+                            )}
+                            {request.status === 'em_andamento' &&
+                              material?.ativo &&
+                              remaining > 0 && (
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    onReceive({
+                                      id: request.id,
+                                      itemId: request.insumo_id,
+                                      remaining,
+                                    })
+                                  }
+                                >
+                                  Registrar recebimento
+                                </button>
+                              )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">Nenhuma solicitação registrada.</p>
+          )}
+          {requests.pagination.total > 1 && <Pagination {...requests.pagination} />}
+        </section>
+      )}
     </div>
   );
 }
 
-export function UsersPage({ profile }: { profile: Profile }) {
+export function UsersPage({
+  profile,
+  onNameChange,
+}: {
+  profile: Profile;
+  onNameChange: (name: string) => void;
+}) {
   const { notify } = useActionDialog();
+  const [name, setName] = useState(profile.nome.includes('@') ? '' : profile.nome);
+  const [savingName, setSavingName] = useState(false);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(profile.papel === 'admin');
@@ -446,8 +528,54 @@ export function UsersPage({ profile }: { profile: Profile }) {
       cancelled = true;
     };
   }, [profile.papel, notify]);
+  const activity = usePagedList(audit, 4, 2);
   return (
     <div className="feature-stack">
+      <section className="panel">
+        <h2>Alterar meu nome</h2>
+        <form
+          className="feature-form"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const trimmedName = name.trim();
+            if (savingName || trimmedName === profile.nome) return;
+            if (trimmedName.length < 2 || trimmedName.includes('@')) {
+              notify('Informe seu nome para exibir na barra lateral.');
+              return;
+            }
+            setSavingName(true);
+            try {
+              const { data, error } = await supabase.rpc('alterar_meu_nome', {
+                p_nome: trimmedName,
+              });
+              if (error) throw error;
+              onNameChange(data);
+              setName(data);
+              notify('Nome atualizado.', 'success');
+            } catch {
+              notify('Não foi possível salvar seu nome.');
+            } finally {
+              setSavingName(false);
+            }
+          }}
+        >
+          <label>
+            Nome exibido na barra lateral
+            <input
+              autoComplete="name"
+              required
+              minLength={2}
+              maxLength={100}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={savingName}
+            />
+          </label>
+          <button className="secondary" disabled={savingName || name.trim() === profile.nome}>
+            {savingName ? 'Salvando…' : 'Salvar nome'}
+          </button>
+        </form>
+      </section>
       <section className="panel">
         <AccountSecurity />
       </section>
@@ -465,7 +593,7 @@ export function UsersPage({ profile }: { profile: Profile }) {
             <p className="muted">Nenhuma atividade registrada.</p>
           )}
           <ol className="audit-list">
-            {audit.map((event) => {
+            {activity.items.map((event) => {
               const record = event.depois || event.antes;
               const title = record?.nome || record?.numero || record?.valor;
               const changes = Object.entries(auditFields).filter(
@@ -516,6 +644,7 @@ export function UsersPage({ profile }: { profile: Profile }) {
               );
             })}
           </ol>
+          {activity.pagination.total > 1 && <Pagination {...activity.pagination} />}
         </section>
       )}
     </div>

@@ -1,4 +1,5 @@
-import { SearchableSelect } from '../../components/SearchableSelect';
+import { usePageSize } from '../../lib/usePageSize';
+import { Pagination } from '../../components/Pagination';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/client';
 import { useActionDialog } from '../../components/ActionDialogProvider';
@@ -8,7 +9,8 @@ export function CatalogSettings() {
   const [options, setOptions] = useState<Option[]>([]),
     [type, setType] = useState('setor'),
     [value, setValue] = useState(''),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [page, setPage] = useState(1);
   const load = useCallback(async () => {
     const r = await supabase.from('catalogo_opcoes').select('*').order('tipo').order('valor');
     if (r.error) notify(r.error.message);
@@ -46,90 +48,145 @@ export function CatalogSettings() {
       setBusy(false);
     }
   };
+  const lists: Record<
+    string,
+    { label: string; singular: string; field: string; description: string; example: string }
+  > = {
+    setor: {
+      label: 'Editar setores',
+      singular: 'setor',
+      field: 'Novo setor',
+      description: 'Onde o material será utilizado. O setor identifica o destino de uma retirada.',
+      example: 'Sala de vacina',
+    },
+    categoria: {
+      label: 'Editar categorias',
+      singular: 'categoria',
+      field: 'Nova categoria',
+      description: 'Agrupa materiais semelhantes para facilitar a busca e os relatórios.',
+      example: 'Curativo',
+    },
+    unidade: {
+      label: 'Editar unidades',
+      singular: 'unidade',
+      field: 'Nova unidade',
+      description:
+        'Como o material é contado. Use a mesma unidade nas entradas e saídas; o sistema não converte embalagens.',
+      example: 'caixa',
+    },
+  };
+  const selected = lists[type];
+  const selectedOptions = options.filter((option) => option.tipo === type);
+  const catalogPageSize = usePageSize(4, 2);
+  const pages = Math.max(1, Math.ceil(selectedOptions.length / catalogPageSize));
+  const currentPage = Math.min(page, pages);
   return (
-    <section className="panel">
-      <h2>Listas de setores, categorias e unidades</h2>
-      <p className="muted">
-        Personalize as opções que a equipe usa ao cadastrar materiais e registrar movimentações.
-      </p>
-      <div className="settings-guide">
-        <h3>Para que serve cada lista?</h3>
-        <ul>
-          <li>
-            <strong>Setor:</strong> local da UBS que recebe ou utiliza o material, como Sala de
-            vacina ou Sala de curativo. Ajuda a identificar o destino das saídas e acompanhar o
-            consumo por setor.
-          </li>
-          <li>
-            <strong>Categoria:</strong> agrupa materiais semelhantes, como EPI e Curativo, para
-            facilitar a busca e os relatórios.
-          </li>
-          <li>
-            <strong>Unidade:</strong> indica como contar o material, como caixa, frasco ou unidade.
-            Mantenha a mesma unidade ao registrar entradas e saídas; o sistema não converte
-            embalagens.
-          </li>
-        </ul>
-        <p>
-          Escolha a lista, escreva a nova opção e clique em “Adicionar opção”. Em “Revisar e validar
-          listas”, confirme com a UBS se a opção está correta. Desativar retira a opção das
-          sugestões, preservando os registros existentes.
-        </p>
+    <section className="panel catalog-settings" aria-label="Opções de cadastro">
+      <div className="desk-filters catalog-tabs" aria-label="Escolher lista de cadastro">
+        {Object.entries(lists).map(([key, list]) => (
+          <button
+            key={key}
+            type="button"
+            disabled={busy}
+            aria-pressed={type === key}
+            onClick={() => {
+              setType(key);
+              setPage(1);
+            }}
+          >
+            {list.label}
+          </button>
+        ))}
       </div>
+      <p className="catalog-explanation" id="catalog-explanation">
+        {selected.description}{' '}
+        <span>
+          Exemplo: <strong>{selected.example}</strong>.
+        </span>
+      </p>
       <form
-        className="report-filters"
+        className="catalog-add-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void save({ id: null, tipo: type, valor: value, ativo: true, validado: false });
+          void save({ id: null, tipo: type, valor: value.trim(), ativo: true, validado: false });
         }}
       >
         <label>
-          Lista
-          <SearchableSelect value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="setor">Setor</option>
-            <option value="categoria">Categoria</option>
-            <option value="unidade">Unidade</option>
-          </SearchableSelect>
-        </label>
-        <label>
-          Nova opção
+          {selected.field}
           <input
             required
             maxLength={120}
             value={value}
+            placeholder={`Ex.: ${selected.example}`}
+            aria-describedby="catalog-explanation"
+            disabled={busy}
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
-        <button className="secondary" disabled={busy}>
-          Adicionar opção
+        <button className="primary" disabled={busy || !value.trim()}>
+          Adicionar {selected.singular}
         </button>
       </form>
-      <details>
-        <summary>Revisar e validar listas ({options.length} opções)</summary>
-        {options.map((o) => (
-          <div className="recipient-row" key={o.id}>
-            <span>
-              {o.tipo} · {o.valor} · {o.validado ? 'validado' : 'pendente de validação'} ·{' '}
-              {o.ativo ? 'ativo' : 'inativo'}
-            </span>
-            <div className="feature-actions">
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => void save({ ...o, validado: !o.validado })}
-              >
-                {o.validado ? 'Retirar validação' : 'Validar com a UBS'}
-              </button>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => void save({ ...o, ativo: !o.ativo })}
-              >
-                {o.ativo ? 'Desativar' : 'Ativar'}
-              </button>
-            </div>
-          </div>
-        ))}
+      <div className="catalog-list-heading">
+        <h3>
+          {type === 'setor'
+            ? 'Setores cadastrados'
+            : type === 'categoria'
+              ? 'Categorias cadastradas'
+              : 'Unidades cadastradas'}
+        </h3>
+        <span>
+          {selectedOptions.length} {selectedOptions.length === 1 ? 'opção' : 'opções'}
+        </span>
+      </div>
+      {!selectedOptions.length && (
+        <p className="help-text">
+          Nenhuma opção cadastrada. Use o campo acima para adicionar a primeira.
+        </p>
+      )}
+      <ul className="catalog-options">
+        {selectedOptions
+          .slice((currentPage - 1) * catalogPageSize, currentPage * catalogPageSize)
+          .map((o) => (
+            <li key={o.id}>
+              <div className="catalog-option-name">
+                <strong>{o.valor}</strong>
+                <span>
+                  {!o.ativo
+                    ? 'Inativa'
+                    : o.validado
+                      ? 'Validada com a UBS'
+                      : 'Aguardando validação da UBS'}
+                </span>
+              </div>
+              <div className="catalog-option-actions">
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  aria-label={`${o.validado ? 'Retirar validação de' : 'Validar'} ${o.valor}`}
+                  onClick={() => void save({ ...o, validado: !o.validado })}
+                >
+                  {o.validado ? 'Retirar validação' : 'Validar'}
+                </button>
+                <button
+                  className="text-button"
+                  disabled={busy}
+                  aria-label={`${o.ativo ? 'Desativar' : 'Ativar'} ${o.valor}`}
+                  onClick={() => void save({ ...o, ativo: !o.ativo })}
+                >
+                  {o.ativo ? 'Desativar' : 'Ativar'}
+                </button>
+              </div>
+            </li>
+          ))}
+      </ul>
+      {pages > 1 && <Pagination current={currentPage} total={pages} onChange={setPage} />}
+      <details className="catalog-help">
+        <summary>Como funcionam a validação e a desativação?</summary>
+        <p>
+          Valide com a UBS se o nome está correto. Ao desativar, a opção sai das sugestões; os
+          registros existentes são preservados.
+        </p>
       </details>
     </section>
   );

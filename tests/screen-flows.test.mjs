@@ -33,7 +33,11 @@ compile('src/components/LoginScreen.tsx', 'login.cjs', [
   ["import conectaSaudeLogo from '../assets/logo.png';", "const conectaSaudeLogo = '/logo.png';"],
 ]);
 compile('src/domain/stock.ts', 'stock.cjs');
-compile('src/components/ItemList.tsx', 'items.cjs', [["'../domain/stock'", "'./stock.cjs'"]]);
+compile('src/components/MaterialIcon.tsx', 'material-icon.cjs');
+compile('src/components/ItemList.tsx', 'items.cjs', [
+  ["'../domain/stock'", "'./stock.cjs'"],
+  ["'./MaterialIcon'", "'./material-icon.cjs'"],
+]);
 const require = createRequire(import.meta.url);
 const { LoginScreen } = require(path.join(runtime, 'login.cjs'));
 const { ItemList } = require(path.join(runtime, 'items.cjs'));
@@ -126,28 +130,33 @@ const material = {
   ativo: true,
   criado_em: '2026-10-23',
 };
-test('material icon actions target the correct item and do not change its balance', async () => {
-  let edited, removed;
-  await act(() =>
-    root.render(
-      React.createElement(ItemList, {
-        rows: [material],
-        canEdit: true,
-        onEdit(item) {
-          edited = item;
-        },
-        onRemove(item) {
-          removed = item;
-        },
-      }),
-    ),
-  );
-  await act(() => document.querySelector('[aria-label="Editar Gaze estéril"]').click());
-  await act(() => document.querySelector('[aria-label="Desativar Gaze estéril"]').click());
-  assert.equal(edited, material);
-  assert.equal(removed, material);
+test('material names open details without row actions', async () => {
+  let inspected;
+  await act(() => root.render(React.createElement(ItemList, {
+    rows: [material],
+    onInspect(item) { inspected = item; },
+  })));
+  const buttons = document.querySelectorAll('button');
+  assert.equal(buttons.length, 1);
+  await act(() => buttons[0].click());
+  assert.equal(inspected, material);
   assert.equal(material.saldo, 3);
   assert.match(document.querySelector('.tag').textContent, /Estoque baixo/);
+});
+test('material list distinguishes usable stock from unverified lots', async () => {
+  const tracked = { ...material, id: 'tracked', controla_lote: true };
+  await act(() => root.render(React.createElement(ItemList, {
+    rows: [tracked, material, { ...tracked, id: 'new', saldo: 0 }, { ...tracked, id: 'depleted', saldo: 0 }],
+    usableBalance: new Map(),
+    materialsWithReceipts: new Set(['tracked', 'depleted']),
+  })));
+  const rows = document.querySelectorAll('tbody tr');
+  assert.match(rows[0].querySelector('.tag').textContent, /Sem saldo para retirada/);
+  assert.match(rows[0].textContent, /3 .* fora de uso/);
+  assert.match(rows[1].querySelector('.tag').textContent, /Saldo sem lote/);
+  assert.match(rows[2].querySelector('.tag').textContent, /Aguardando primeira entrada/);
+  assert.match(rows[3].querySelector('.tag').textContent, /Sem estoque/);
+  assert.equal(rows[1].querySelector('button'), null);
 });
 test('read-only material list exposes stock statuses without edit or deactivate actions', async () => {
   await act(() =>

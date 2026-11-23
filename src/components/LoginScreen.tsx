@@ -26,10 +26,6 @@ export function LoginScreen({
     <main className="login-page">
       <header className="access-brand">
         <img src={conectaSaudeLogo} alt="" width="48" height="48" />
-        <div>
-          <strong>Conecta Saúde</strong>
-          <span>Estoque da unidade</span>
-        </div>
       </header>
       <div className="login-layout">
         <section className="login-access" aria-labelledby="login-title">
@@ -37,7 +33,7 @@ export function LoginScreen({
             <Package size={28} aria-hidden="true" />
           </div>
           <div className="login-heading">
-            <h1 id="login-title">Acesse o estoque</h1>
+            <h1 id="login-title">Entrar no estoque</h1>
             <p>Entre com sua conta para consultar e movimentar os materiais da unidade.</p>
           </div>
           <form className="login-form" onSubmit={onSubmit} aria-busy={busy}>
@@ -92,7 +88,7 @@ export function LoginScreen({
                   </>
                 ) : (
                   <>
-                    Entrar no sistema <ArrowRight size={20} aria-hidden="true" />
+                    Entrar <ArrowRight size={20} aria-hidden="true" />
                   </>
                 )}
               </button>

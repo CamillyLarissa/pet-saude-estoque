@@ -331,7 +331,8 @@ main {
   color: var(--accent);
 }
 .header-search button:hover {
-  background: var(--soft);
+  background: transparent;
+  color: var(--text);
 }
 .header-search button:focus-visible {
   outline-offset: -3px;

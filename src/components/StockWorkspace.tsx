@@ -1,254 +1,165 @@
-import { useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Search,
-  Plus,
-  Pencil,
-  Ban,
-  Archive,
-  ChevronRight,
-  CheckCheck,
-} from 'lucide-react';
-import type { Item } from '../domain/types';
-import { getStockStatus } from '../domain/stock';
+import type { Item, Movement } from '../domain/types';
+import { getUsableStockStatus } from '../domain/stock';
 import './StockWorkspace.css';
 
 type Props = {
   items: Item[];
+  movements: Movement[];
+  usableBalance: ReadonlyMap<string, number>;
+  materialsWithReceipts?: ReadonlySet<string>;
   loading: boolean;
-  canEdit: boolean;
   expired: number;
-  onReceive: () => void;
-  onWithdraw: () => void;
-  onBrowse: () => void;
-  onCreate: () => void;
-  onEdit: (item: Item) => void;
-  onRemove: (item: Item) => void;
+  expiring: number;
+  expiryWindow: number;
+  movementSeries: { mes: string; entradas: number; saidas: number }[] | null;
   onFilter: (filter: string) => void;
-  onLots: () => void;
-  onHistory: () => void;
+  onLots: (filter: 'expiring' | 'expired') => void;
   children: ReactNode;
 };
 
-export function StockWorkspace(props: Props) {
-  const [view, setView] = useState('Prioridades');
-  const critical = props.items.filter((i) => getStockStatus(i) === 'Crítico');
-  const empty = props.items.filter((i) => getStockStatus(i) === 'Zerado');
-  const normal = props.items.filter((i) => getStockStatus(i) === 'Normal');
-  const priority = [...empty, ...critical];
-  const rows = (view === 'Todos' ? props.items : view === 'Sem estoque' ? empty : priority).slice(
-    0,
-    6,
+export function StockWorkspace({
+  items,
+  movements,
+  usableBalance,
+  materialsWithReceipts,
+  loading,
+  expired,
+  expiring,
+  expiryWindow,
+  movementSeries,
+  onFilter,
+  onLots,
+  children,
+}: Props) {
+  const statuses = items.map((item) =>
+    getUsableStockStatus(
+      item,
+      usableBalance.get(item.id) ?? 0,
+      materialsWithReceipts?.has(item.id),
+    ),
   );
-  const value = (n: number) => (props.loading ? '—' : n.toLocaleString('pt-BR'));
+  const labels: Record<string, string> = {
+    Normal: 'Estoque adequado',
+    Crítico: 'Estoque baixo',
+    Zerado: 'Sem estoque',
+  };
+  const distribution = [...new Set(statuses)].map((status) => ({
+    status,
+    label: labels[status] ?? status,
+    count: statuses.filter((value) => value === status).length,
+  }));
+  const priorities = [
+    { label: 'Lotes vencidos', count: expired, action: () => onLots('expired') },
+    {
+      label: `Lotes a vencer em até ${expiryWindow} dias`,
+      count: expiring,
+      action: () => onLots('expiring'),
+    },
+    {
+      label: 'Precisam de reposição',
+      count: statuses.filter((status) =>
+        ['Crítico', 'Zerado', 'Aguardando primeira entrada', 'Sem saldo para retirada'].includes(
+          status,
+        ),
+      ).length,
+      action: () => onFilter('Prioridades'),
+    },
+  ];
+  const sectors = new Map<string, number>();
+  for (const movement of movements) {
+    if (movement.tipo !== 'saida') continue;
+    const sector = movement.setor.trim() || 'Setor não informado';
+    sectors.set(sector, (sectors.get(sector) ?? 0) + 1);
+  }
+  const leadingSectors = [...sectors].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const maximum = Math.max(
+    1,
+    ...(movementSeries ?? []).flatMap((row) => [row.entradas, row.saidas]),
+  );
+  const value = (count: number) => (loading ? '—' : count.toLocaleString('pt-BR'));
+
   return (
-    <div className="stock-desk">
-      <aside className="desk-tasks" aria-label="Tarefas de estoque">
-        <div className="desk-task-heading">
-          <h2>O que vamos fazer?</h2>
-          <p>Escolha uma tarefa para começar.</p>
-        </div>
-        <button
-          className="desk-task desk-receive"
-          onClick={props.onReceive}
-          disabled={props.loading || !props.items.length}
-        >
-          <ArrowDownToLine size={24} aria-hidden="true" />
-          <span>
-            <strong>Receber materiais</strong>
-            <small>Registrar uma entrada</small>
-          </span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-        <button
-          className="desk-task"
-          onClick={props.onWithdraw}
-          disabled={props.loading || !props.items.length}
-        >
-          <ArrowUpFromLine size={24} aria-hidden="true" />
-          <span>
-            <strong>Retirar materiais</strong>
-            <small>Registrar uma saída</small>
-          </span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-        <button className="desk-task" onClick={props.onBrowse}>
-          <Search size={24} aria-hidden="true" />
-          <span>
-            <strong>Encontrar um material</strong>
-            <small>Consultar o estoque completo</small>
-          </span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-        {props.canEdit && (
-          <button className="desk-create" onClick={props.onCreate}>
-            <Plus size={18} aria-hidden="true" /> Cadastrar material
+    <div className="stock-dashboard">
+      <section className="stock-dashboard-cards" aria-label="Prioridades do estoque">
+        {priorities.map(({ label, count, action }) => (
+          <button key={label} type="button" className="stock-dashboard-card" onClick={action}>
+            <span>{label}</span>
+            <strong>{value(count)}</strong>
           </button>
-        )}
-        {!props.loading && !props.items.length && (
-          <p className="desk-guidance">
-            {props.canEdit
-              ? 'Comece cadastrando o primeiro material.'
-              : 'Peça ao responsável que cadastre os materiais da unidade.'}
-          </p>
-        )}
-        <section className="desk-reminders" aria-labelledby="desk-reminders-title">
-          <h2 id="desk-reminders-title">Não deixe passar</h2>
-          <button onClick={props.onLots}>
-            <Archive size={18} aria-hidden="true" />
-            <span>
-              Validades dos lotes
-              <small>
-                {props.loading
-                  ? 'Carregando…'
-                  : `${props.expired} ${props.expired === 1 ? 'lote vencido' : 'lotes vencidos'}`}
-              </small>
-            </span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-          <button onClick={props.onHistory}>
-            <CheckCheck size={18} aria-hidden="true" />
-            <span>
-              Movimentações<small>Conferir entradas e saídas</small>
-            </span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </section>
-      </aside>
-      <div className="desk-ledger">
-        <div className="desk-balance" aria-label="Resumo do estoque" aria-busy={props.loading}>
-          <div>
-            <strong>{value(props.items.length)}</strong>
-            <span>Materiais ativos</span>
-          </div>
-          <button onClick={() => props.onFilter('Normal')}>
-            <strong>{value(normal.length)}</strong>
-            <span>Estoque adequado</span>
-          </button>
-          <button onClick={() => props.onFilter('Crítico')}>
-            <strong>{value(critical.length)}</strong>
-            <span>Estoque baixo</span>
-          </button>
-          <button onClick={() => props.onFilter('Zerado')}>
-            <strong>{value(empty.length)}</strong>
-            <span>Sem estoque</span>
-          </button>
-        </div>
-        <section
-          className="desk-queue"
-          aria-labelledby="desk-queue-title"
-          aria-busy={props.loading}
-        >
-          <div className="desk-queue-heading">
-            <div>
-              <h2 id="desk-queue-title">Acompanhe os materiais</h2>
-              <p>Confira o saldo e resolva o que precisa de atenção.</p>
-            </div>
-            <button className="desk-link" onClick={props.onBrowse}>
-              Ver estoque completo
-            </button>
-          </div>
-          <div className="desk-filters" aria-label="Filtrar lista de materiais">
-            {['Prioridades', 'Sem estoque', 'Todos'].map((label) => (
-              <button key={label} onClick={() => setView(label)} aria-pressed={view === label}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="desk-queue-labels" aria-hidden="true">
-            <span>Material</span>
-            <span>Disponível</span>
-            <span>Situação</span>
-            <span>Ações</span>
-          </div>
-          {props.loading ? (
-            <p className="desk-empty" role="status">
-              Carregando os materiais…
+        ))}
+      </section>
+      <div className="stock-dashboard-grid">
+        <section className="panel" aria-label="Situação do estoque">
+          <h2>Entradas e saídas</h2>
+          <p className="help-text">Registros por mês · últimos 6 meses</p>
+          {movementSeries ? (
+            <>
+              <div className="stock-chart-key">
+                <span>Entradas</span>
+                <span>Saídas</span>
+              </div>
+              <ul className="stock-chart" aria-label="Movimentações por mês">
+                {movementSeries.map(({ mes, entradas, saidas }) => {
+                  const month = new Date(mes).toLocaleDateString('pt-BR', {
+                    month: 'short',
+                    timeZone: 'UTC',
+                  });
+                  const description = `${month} ${mes.slice(0, 4)}: ${entradas} entradas, ${saidas} saídas`;
+                  return (
+                    <li key={mes} aria-label={description} title={description} tabIndex={0}>
+                      <div className="stock-chart-bars" aria-hidden="true">
+                        <span style={{ height: `${(entradas / maximum) * 100}%` }} />
+                        <span style={{ height: `${(saidas / maximum) * 100}%` }} />
+                      </div>
+                      <span aria-hidden="true">{month}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : (
+            <p className="muted">
+              {loading ? 'Carregando movimentações…' : 'Resumo mensal indisponível.'}
             </p>
-          ) : rows.length ? (
-            <ul className="desk-materials">
-              {rows.map((item) => {
-                const status = getStockStatus(item);
-                return (
-                  <li key={item.id}>
-                    <div className="desk-material-name">
-                      <strong>{item.nome}</strong>
-                      <span>{item.categoria}</span>
-                    </div>
-                    <div className="desk-quantity">
-                      <strong>{item.saldo.toLocaleString('pt-BR')}</strong>
-                      <span>{item.unidade}</span>
-                    </div>
-                    <span
-                      className={
-                        'desk-state ' +
-                        (status === 'Zerado'
-                          ? 'desk-state-empty'
-                          : status === 'Crítico'
-                            ? 'desk-state-low'
-                            : '')
-                      }
-                    >
-                      {status === 'Zerado'
-                        ? 'Sem estoque'
-                        : status === 'Crítico'
-                          ? 'Estoque baixo'
-                          : status === 'Normal'
-                            ? 'Adequado'
-                            : status}
+          )}
+          <h2>Situação do estoque</h2>
+          <dl className="stock-distribution-legend">
+            {distribution.map(({ status, label, count }) => (
+              <div key={status}>
+                <dt>{label}</dt>
+                <dd>{value(count)}</dd>
+              </div>
+            ))}
+          </dl>
+          {!loading && !items.length && <p className="help-text">Nenhum material cadastrado.</p>}
+        </section>
+        <div className="stock-dashboard-activity">
+          {children}
+          <section className="panel" aria-labelledby="dashboard-sectors-title">
+            <h2 id="dashboard-sectors-title">Retiradas por setor</h2>
+            <p className="help-text">
+              Até 5 setores com mais retiradas entre os 300 registros mais recentes.
+            </p>
+            {leadingSectors.length ? (
+              <ul className="report-chart-bars">
+                {leadingSectors.map(([sector, count]) => (
+                  <li key={sector}>
+                    <span>{sector}</span>
+                    <span>
+                      {value(count)} {count === 1 ? 'retirada' : 'retiradas'}
                     </span>
-                    <div className="desk-row-actions">
-                      {props.canEdit ? (
-                        <>
-                          <button
-                            onClick={() => props.onEdit(item)}
-                            aria-label={'Editar ' + item.nome}
-                          >
-                            <Pencil size={17} aria-hidden="true" />
-                          </button>
-                          <button
-                            onClick={() => props.onRemove(item)}
-                            aria-label={'Desativar ' + item.nome}
-                          >
-                            <Ban size={17} aria-hidden="true" />
-                          </button>
-                        </>
-                      ) : (
-                        <span>Consulta</span>
-                      )}
+                    <div className="report-chart-track" aria-hidden="true">
+                      <span style={{ width: `${(count / leadingSectors[0][1]) * 100}%` }} />
                     </div>
                   </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="desk-empty">
-              <CheckCheck size={28} aria-hidden="true" />
-              <h3>
-                {props.items.length ? 'Nenhum material nesta situação' : 'Seu estoque começa aqui'}
-              </h3>
-              <p>
-                {props.items.length
-                  ? 'Consulte todos os materiais para continuar.'
-                  : 'Os materiais cadastrados aparecerão nesta lista.'}
-              </p>
-              <button className="desk-link" onClick={props.onBrowse}>
-                Consultar materiais
-              </button>
-            </div>
-          )}
-          <div className="desk-queue-footer">
-            <span>
-              {props.loading
-                ? 'Atualizando…'
-                : `${rows.length} ${rows.length === 1 ? 'material exibido' : 'materiais exibidos'}`}
-            </span>
-            <span>Saldo atualizado a cada movimentação</span>
-          </div>
-        </section>
-        <div className="desk-analysis">{props.children}</div>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{loading ? 'Carregando…' : 'Nenhuma retirada registrada.'}</p>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );
