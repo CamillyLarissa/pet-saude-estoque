@@ -10,14 +10,15 @@ const professional = '00000000-0000-4000-8000-000000000002';
 before(async () => {
   db = new PGlite();
   await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
- create schema auth;create table auth.users(id uuid primary key,email text);
+ create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- grant usage on schema public,auth to anon,authenticated,service_role;grant execute on function auth.uid() to public;`);
+ grant usage on schema public,auth to anon,authenticated,service_role;grant execute on function auth.uid() to public;
+ alter default privileges in schema public grant execute on functions to anon;`);
   for (const file of readdirSync('supabase/migrations')
     .filter((f) => f.endsWith('.sql') && !f.includes('scheduled'))
     .sort())
     await db.exec(readFileSync('supabase/migrations/' + file, 'utf8'));
-  await db.query('insert into auth.users values($1,$2),($3,$4)', [
+  await db.query('insert into auth.users(id,email) values($1,$2),($3,$4)', [
     admin,
     'admin@example.invalid',
     professional,
@@ -89,6 +90,40 @@ test('all core migrations execute in PostgreSQL and direct balances remain prote
   );
   await db.exec('reset role');
   assert.equal(await saldo(id), 0);
+});
+
+test('profile name RPC rejects anonymous callers despite Supabase default grants', async () => {
+  await db.exec('set role anon');
+  await assert.rejects(db.query("select public.alterar_meu_nome('Outro nome')"), /permission denied/);
+  await db.exec('reset role');
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [professional]);
+  const result = await db.query("select public.alterar_meu_nome('Nome profissional') as nome");
+  assert.equal(result.rows[0].nome, 'Nome profissional');
+  await db.exec('reset role');
+  assert.equal((await db.query('select nome from public.profiles where id=$1', [admin])).rows[0].nome, '');
+});
+
+test('new profiles use a supplied name and never copy their authentication email', async () => {
+  for (const [metadata, expected] of [
+    [{ full_name: '  Maria Oliveira  ' }, 'Maria Oliveira'],
+    [{ nome: 'João Silva' }, 'João Silva'],
+    [{ name: 'Ana Souza' }, 'Ana Souza'],
+    [{ nome: 'conta@example.invalid' }, ''],
+    [{ nome: 'A' }, ''],
+    [{}, ''],
+  ]) {
+    const id = randomUUID();
+    await db.query('insert into auth.users(id,email,raw_user_meta_data) values($1,$2,$3)', [
+      id, 'cadastro@example.invalid', JSON.stringify(metadata),
+    ]);
+    const result = await db.query('select nome,ativo,papel from public.profiles where id=$1', [id]);
+    assert.deepEqual(result.rows[0], { nome: expected, ativo: false, papel: 'profissional' });
+    await assert.rejects(
+      db.query('update public.profiles set nome=$1 where id=$2', ['exposto@example.invalid', id]),
+      /profiles_display_name_not_email/,
+    );
+  }
 });
 test('idempotency replays exactly once and rejects changed payload', async () => {
   const id = await item(),
