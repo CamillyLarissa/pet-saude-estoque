@@ -10,4 +10,5 @@ tests/.selenium-screenshots/
 supabase/.temp/
 
 
-/docs
+/docs/*
+!/docs/VALIDACAO_2026-11-27.md
