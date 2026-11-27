@@ -1,5 +1,6 @@
 import { usePagedList } from '../../lib/usePageSize';
 import { Pagination } from '../../components/Pagination';
+import { MaterialIcon } from '../../components/MaterialIcon';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { AccountSecurity } from './AccountSecurity';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -333,7 +334,7 @@ export function ReplenishmentsPage({
       )}
       {showList && (
         <section aria-label="Solicitações de reposição">
-          <p className="help-text">
+          <p className="help-text replenishments-intro">
             {canManage
               ? 'Envie o pedido pelo canal do almoxarifado. Registre o envio aqui e, quando o material chegar, registre o recebimento.'
               : 'Você pode acompanhar os pedidos aqui. O responsável pelo estoque ou o administrador marca o pedido como solicitado e registra a entrega.'}
@@ -373,6 +374,7 @@ export function ReplenishmentsPage({
                     return (
                       <tr role="row" key={request.id}>
                         <td role="cell" data-label="Material">
+                          <MaterialIcon name={material?.nome ?? 'Material indisponível'} />
                           {material && onInspect ? (
                             <button
                               type="button"
@@ -382,7 +384,7 @@ export function ReplenishmentsPage({
                               {material.nome}
                             </button>
                           ) : (
-                            (material?.nome ?? 'Material indisponível')
+                            <b>{material?.nome ?? 'Material indisponível'}</b>
                           )}
                           {request.providencia?.trim() && (
                             <div className="help-text">{request.providencia}</div>
@@ -403,7 +405,19 @@ export function ReplenishmentsPage({
                           {request.prazo?.split('-').reverse().join('/') || 'Sem prazo'}
                         </td>
                         <td role="cell" data-label="Situação">
-                          <span>{status}</span>
+                          <span
+                            className={`tag ${
+                              overdue
+                                ? 'zerado'
+                                : !pending
+                                  ? 'normal'
+                                  : request.status === 'em_andamento'
+                                    ? 'entrada'
+                                    : 'critico'
+                            }`}
+                          >
+                            {status}
+                          </span>
                           {overdue && (
                             <div className="help-text replenishment-overdue">Prazo vencido</div>
                           )}
@@ -479,7 +493,7 @@ export function ReplenishmentsPage({
               </table>
             </div>
           ) : (
-            <p className="muted">Nenhuma solicitação registrada.</p>
+            <p className="empty-state">Nenhuma solicitação registrada.</p>
           )}
           {requests.pagination.total > 1 && <Pagination {...requests.pagination} />}
         </section>

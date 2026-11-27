@@ -990,7 +990,15 @@ function App() {
           </details>
         </header>
         <div className="content" aria-busy={loading}>
-          <div className={page === 'Início' ? 'visually-hidden' : 'heading'}>
+          <div
+            className={
+              page === 'Início'
+                ? 'visually-hidden'
+                : page === 'Reposições'
+                  ? 'heading replenishments-heading'
+                  : 'heading'
+            }
+          >
             <div>
               <h1 ref={headingRef} tabIndex={-1}>
                 {page}
