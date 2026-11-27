@@ -1,7 +1,7 @@
 import conectaSaudeLogo from '../assets/logo.png';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowRight, Package, ShieldCheck, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 type LoginScreenProps = {
   email: string;
@@ -25,16 +25,12 @@ export function LoginScreen({
   return (
     <main className="login-page">
       <header className="access-brand">
-        <img src={conectaSaudeLogo} alt="" width="48" height="48" />
+        <img src={conectaSaudeLogo} alt="Conecta Saúde" width="48" height="48" />
       </header>
       <div className="login-layout">
         <section className="login-access" aria-labelledby="login-title">
-          <div className="access-symbol">
-            <Package size={28} aria-hidden="true" />
-          </div>
           <div className="login-heading">
-            <h1 id="login-title">Entrar no estoque</h1>
-            <p>Entre com sua conta para consultar e movimentar os materiais da unidade.</p>
+            <h1 id="login-title">Entrar</h1>
           </div>
           <form className="login-form" onSubmit={onSubmit} aria-busy={busy}>
             <fieldset disabled={busy}>
@@ -87,21 +83,13 @@ export function LoginScreen({
                     <RefreshCw size={19} className="spin" aria-hidden="true" /> Entrando…
                   </>
                 ) : (
-                  <>
-                    Entrar <ArrowRight size={20} aria-hidden="true" />
-                  </>
+                  'Entrar'
                 )}
               </button>
             </fieldset>
           </form>
-          <p className="access-security">
-            <ShieldCheck size={16} aria-hidden="true" /> Acesso restrito à equipe autorizada
-          </p>
         </section>
       </div>
-      <footer className="access-footer">
-        PET-Saúde Digital <span>Universidade Federal do Piauí</span>
-      </footer>
     </main>
   );
 }

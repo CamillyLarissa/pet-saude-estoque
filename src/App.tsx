@@ -56,7 +56,7 @@ import {
 } from 'lucide-react';
 import type { Item, ItemInput, Lot, Movement, Profile } from './domain/types';
 import { inventory } from './lib/inventory';
-import { isConfigured, supabase } from './lib/client';
+import { isConfigured, signOutCurrentBrowser, supabase } from './lib/client';
 import { ItemList } from './components/ItemList';
 import { Pagination } from './components/Pagination';
 import { getUsableStockStatus } from './domain/stock';
@@ -727,11 +727,11 @@ function App() {
         }))
       )
         return;
-      const { error } = await supabase.auth.signOut();
-      if (error) notify('Não foi possível sair da conta: ' + userMessage(error));
-      else notify('Você saiu da conta com segurança.', 'success');
-    } catch (e) {
-      notify('Não foi possível sair da conta: ' + userMessage(e));
+      await signOutCurrentBrowser();
+    } catch {
+      notify(
+        'Não foi possível encerrar a sessão neste navegador. Tente novamente ou feche o navegador.',
+      );
     } finally {
       actionLock.current = false;
     }
