@@ -145,13 +145,13 @@ const lessons: Lesson[] = [
     ],
   },
   {
-    title: 'Configurar cadastros, alertas e consumo',
+    title: 'Configurar cadastros, alertas e opções avançadas',
     destination: 'Configurações',
     access: 'admin',
     steps: [
       'Em Opções de cadastro, gerencie setores, categorias e unidades. Valide com a equipe da UBS as opções que ela usa.',
       'Em Alertas, configure a antecedência dos avisos de vencimento e quando avisar sobre reposição pendente.',
-      'Em Consumo, escolha quantos dias de retiradas entram no cálculo da média diária.',
+      'Em Configurações avançadas, ajuste o período usado na estimativa de consumo, se necessário. O padrão é 30 dias.',
     ],
   },
   {

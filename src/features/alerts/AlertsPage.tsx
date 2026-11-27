@@ -638,7 +638,7 @@ export function AlertsPage({
           <section
             className="panel stock-settings-panel"
             aria-label={
-              settingsSection === 'alerts' ? 'Configurações de alertas' : 'Configurações de consumo'
+              settingsSection === 'alerts' ? 'Configurações de alertas' : 'Configurações avançadas'
             }
           >
             {config && (
@@ -782,7 +782,7 @@ export function AlertsPage({
                 )}
                 {settingsSection === 'consumption' && (
                   <label className="stock-setting-row">
-                    <span>Período do consumo médio</span>
+                    <span>Período usado na estimativa de consumo (dias)</span>
                     <input
                       type="number"
                       min={1}
@@ -795,7 +795,9 @@ export function AlertsPage({
                       }
                     />
                     <span id="consumption-window-help" className="help-text">
-                      Dias de retiradas usados para calcular a média diária.
+                      Padrão: 30 dias. Define quantos dias de retiradas entram no cálculo da média
+                      diária e da estimativa de duração do estoque. Altere apenas se precisar
+                      considerar um período diferente.
                     </span>
                   </label>
                 )}

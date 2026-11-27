@@ -1055,7 +1055,7 @@ function App() {
                       onClick={() => setSettingsSection('consumption')}
                     >
                       <ChartNoAxesColumn size={18} aria-hidden="true" />
-                      <span>Consumo</span>
+                      <span>Configurações avançadas</span>
                     </button>
                     <button
                       type="button"
