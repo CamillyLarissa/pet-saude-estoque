@@ -137,7 +137,7 @@ export function OperationsPage({
               <span>{i.nome}</span>
               <button
                 className="secondary"
-                  aria-label={`Reativar ${i.nome}`}
+                aria-label={`Reativar ${i.nome}`}
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -172,7 +172,7 @@ export function OperationsPage({
           <p className="muted">
             Corrija diferenças na contagem, perdas ou descarte. O motivo fica no histórico.
           </p>
-          <form className="feature-form lot-operation-form" onSubmit={submit}>
+          <form aria-busy={busy} className="feature-form lot-operation-form" onSubmit={submit}>
             <label>
               O que você deseja registrar?
               <SearchableSelect
@@ -329,6 +329,7 @@ export function OperationsPage({
             saldo atual de {item.nome}.
           </p>
           <form
+            aria-busy={busy}
             className="feature-form"
             onSubmit={(event) => {
               event.preventDefault();
@@ -420,6 +421,7 @@ export function OperationsPage({
             fictícios.
           </p>
           <form
+            aria-busy={busy}
             className="feature-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -474,6 +476,7 @@ export function OperationsPage({
             um ajuste justificado.
           </p>
           <form
+            aria-busy={busy}
             className="feature-actions"
             onSubmit={(e) => {
               e.preventDefault();

@@ -96,10 +96,49 @@ export function MaterialDetailsDialog({
   const [lotPage, setLotPage] = useState<number>();
   const selectedLot = useRef<HTMLLIElement>(null);
   const adjustmentRegion = useRef<HTMLDivElement>(null);
+  const adjustmentSnapshot = useRef('');
+  const readAdjustment = () =>
+    JSON.stringify(
+      Array.from(
+        adjustmentRegion.current?.querySelectorAll<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >('input, select, textarea') ?? [],
+      ).map((field) => [field.name, field.value, 'checked' in field ? field.checked : null]),
+    );
+  const closeLock = useRef(false);
   const [showAdjustment, setShowAdjustment] = useState(initialAdjustment);
   useEffect(() => {
-    if (showAdjustment) adjustmentRegion.current?.focus();
+    if (showAdjustment) {
+      adjustmentSnapshot.current = readAdjustment();
+      adjustmentRegion.current?.focus();
+    }
   }, [showAdjustment]);
+  const leaveAdjustment = async (close: boolean) => {
+    if (closeLock.current) return;
+    if (adjustmentRegion.current?.querySelector('[aria-busy="true"]')) {
+      notify('Aguarde a conclusão da operação antes de sair.');
+      return;
+    }
+    closeLock.current = true;
+    try {
+      if (
+        showAdjustment &&
+        readAdjustment() !== adjustmentSnapshot.current &&
+        !(await confirmAction({
+          title: 'Descartar o preenchimento do ajuste?',
+          description:
+            'Os campos preenchidos serão descartados. Operações já confirmadas permanecem no histórico.',
+          confirmLabel: 'Descartar preenchimento',
+          variant: 'danger',
+        }))
+      )
+        return;
+      if (close) onClose();
+      else setShowAdjustment(false);
+    } finally {
+      closeLock.current = false;
+    }
+  };
   const [section, setSection] = useState<MaterialSection>(initialSection);
   const [requests, setRequests] = useState<Request[]>([]);
   const [requestPage, setRequestPage] = useState(1);
@@ -223,7 +262,7 @@ export function MaterialDetailsDialog({
       aria-labelledby="material-details-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        void leaveAdjustment(true);
       }}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -234,7 +273,7 @@ export function MaterialDetailsDialog({
             event.clientY < rect.top ||
             event.clientY > rect.bottom
           )
-            onClose();
+            void leaveAdjustment(true);
         }
       }}
     >
@@ -250,7 +289,7 @@ export function MaterialDetailsDialog({
           type="button"
           className="ghost icon-button"
           aria-label="Fechar detalhes do material"
-          onClick={onClose}
+          onClick={() => void leaveAdjustment(true)}
         >
           <X size={22} />
         </button>
@@ -569,7 +608,10 @@ export function MaterialDetailsDialog({
             <button
               type="button"
               className="secondary"
-              onClick={() => setShowAdjustment(!showAdjustment)}
+              onClick={() => {
+                if (showAdjustment) void leaveAdjustment(false);
+                else setShowAdjustment(true);
+              }}
             >
               {showAdjustment ? 'Voltar aos detalhes' : 'Corrigir saldo'}
             </button>
