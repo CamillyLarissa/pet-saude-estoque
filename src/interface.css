@@ -1445,7 +1445,6 @@ dialog.modal::backdrop {
 }
 .usage-guide-tasks button[aria-current='true'] {
   font-weight: 400;
-  box-shadow: inset 2px 0 var(--accent);
 }
 .usage-guide-lesson {
   min-width: 0;
