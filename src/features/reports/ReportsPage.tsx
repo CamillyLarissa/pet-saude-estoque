@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { todayInFortaleza } from '../../domain/dates';
 import { supabase } from '../../lib/client';
 import type { Item, Movement } from '../../domain/types';
+import { movementLabels } from '../../domain/movementLabels';
 import { useActionDialog } from '../../components/ActionDialogProvider';
 import { Pagination } from '../../components/Pagination';
 import { exportExcel, fetchReport, saveFile, toCSV } from './service';
@@ -285,7 +286,7 @@ export function ReportsPage({
                         )}
                       </td>
                       <td role="cell" data-label="Tipo">
-                        {r.tipo}
+                        <span className={'tag ' + r.tipo}>{movementLabels[r.tipo]}</span>
                       </td>
                       <td role="cell" data-label="Quantidade">
                         {r.quantidade} {items.find((i) => i.id === r.insumo_id)?.unidade}

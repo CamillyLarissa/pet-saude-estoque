@@ -6,6 +6,7 @@ import type { MaterialSection } from './components/MaterialDetailsDialog';
 import { StockWorkspace } from './components/StockWorkspace';
 import { UsageGuide } from './components/UsageGuide';
 import { UsageTour } from './components/UsageTour';
+import { movementLabels } from './domain/movementLabels';
 import conectaSaudeLogo from './assets/logo.png';
 import { SearchableSelect } from './components/SearchableSelect';
 import { CatalogDatalists, CatalogSettings } from './features/admin/CatalogSettings';
@@ -71,12 +72,6 @@ const MENU: [Page, typeof LayoutDashboard][] = [
   ['Configurações', Settings],
   ['Guia de uso', BookOpen],
 ];
-const movementLabels: Record<Movement['tipo'], string> = {
-  entrada: 'Entrada',
-  saida: 'Saída',
-  ajuste_positivo: 'Ajuste positivo',
-  ajuste_negativo: 'Ajuste negativo',
-};
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 function App() {
   // Acesso, navegação e dados carregados.
