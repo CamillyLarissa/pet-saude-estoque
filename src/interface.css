@@ -99,8 +99,7 @@ th {
 }
 
 /* Hallmark Top Navigation */
-.cs-top,
-.header {
+.cs-top {
   position: sticky;
   top: 0;
   z-index: 100;
@@ -112,6 +111,14 @@ th {
   background: var(--cs-surface);
   border-bottom: 1px solid var(--cs-line);
   box-shadow: 0 1px 2px rgba(32, 51, 75, 0.03);
+}
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--background);
+  border: 0;
+  box-shadow: none;
 }
 
 .cs-brand,
