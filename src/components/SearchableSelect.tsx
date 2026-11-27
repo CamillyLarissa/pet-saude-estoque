@@ -44,17 +44,31 @@ export function SearchableSelect({
   const [placement, setPlacement] = useState({ left: 0, top: 0, width: 0, height: 280 });
   useLayoutEffect(() => {
     if (!open) return;
+    const viewport = window.visualViewport;
     const position = () => {
       const rect = trigger.current?.getBoundingClientRect();
       if (!rect) return;
-      const below = window.innerHeight - rect.bottom - 14;
-      const above = rect.top - 14;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const below = viewportTop + viewportHeight - rect.bottom - 14;
+      const above = rect.top - viewportTop - 14;
       const upwards = below < 240 && above > below;
-      const height = Math.max(90, Math.min(280, upwards ? above : below));
-      const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 24);
+      const height = Math.max(0, Math.min(280, upwards ? above : below));
+      const width = Math.max(0, Math.min(Math.max(rect.width, 280), viewportWidth - 24));
       setPlacement({
-        left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)),
-        top: upwards ? rect.top - height - 6 : rect.bottom + 6,
+        left: Math.max(
+          viewportLeft + 12,
+          Math.min(rect.left, viewportLeft + viewportWidth - width - 12),
+        ),
+        top: Math.max(
+          viewportTop + 8,
+          Math.min(
+            upwards ? rect.top - height - 6 : rect.bottom + 6,
+            viewportTop + viewportHeight - height - 8,
+          ),
+        ),
         width,
         height,
       });
@@ -62,9 +76,13 @@ export function SearchableSelect({
     position();
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
+    viewport?.addEventListener('resize', position);
+    viewport?.addEventListener('scroll', position);
     return () => {
       window.removeEventListener('resize', position);
       window.removeEventListener('scroll', position, true);
+      viewport?.removeEventListener('resize', position);
+      viewport?.removeEventListener('scroll', position);
     };
   }, [open]);
   const options = optionsFrom(children);
@@ -187,7 +205,7 @@ export function SearchableSelect({
               role="listbox"
               aria-label="Opções disponíveis"
               className="select-picker-options"
-              style={{ maxHeight: placement.height - 60 }}
+              style={{ maxHeight: Math.max(0, placement.height - 60) }}
             >
               {filtered.map((option, index) => (
                 <button

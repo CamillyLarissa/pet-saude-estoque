@@ -116,3 +116,32 @@ test('required selection remains invalid until a real option is chosen', async (
   );
   assert.equal(document.querySelector('select').checkValidity(), true);
 });
+
+test('picker stays within the visible viewport when the mobile keyboard opens', async () => {
+  const viewport = new dom.window.EventTarget();
+  Object.assign(viewport, { width: 320, height: 640, offsetTop: 0, offsetLeft: 0 });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  trigger().getBoundingClientRect = () => ({ left: 16, top: 260, bottom: 308, width: 288 });
+  try {
+    await act(() => trigger().click());
+    const menu = document.querySelector('.select-picker-menu');
+    const initialTop = Number.parseFloat(menu.style.top);
+    viewport.height = 350;
+    viewport.offsetTop = 20;
+    await act(() => viewport.dispatchEvent(new dom.window.Event('resize')));
+    const top = Number.parseFloat(menu.style.top);
+    const height = Number.parseFloat(menu.style.maxHeight);
+    assert.ok(top < initialTop, 'picker moves above the trigger when the keyboard opens');
+    assert.ok(top >= viewport.offsetTop);
+    assert.ok(top + height <= viewport.offsetTop + viewport.height);
+    assert.ok(Number.parseFloat(menu.style.left) + Number.parseFloat(menu.style.width) <= 320);
+    viewport.height = 80;
+    await act(() => viewport.dispatchEvent(new dom.window.Event('resize')));
+    assert.ok(Number.parseFloat(menu.style.maxHeight) >= 0);
+    assert.ok(
+      Number.parseFloat(document.querySelector('.select-picker-options').style.maxHeight) >= 0,
+    );
+  } finally {
+    delete window.visualViewport;
+  }
+});
