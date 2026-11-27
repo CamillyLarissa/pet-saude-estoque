@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { ExpiryTutorial } from '../features/alerts/ExpiryTutorial';
-import { SearchableSelect } from './SearchableSelect';
 
 type Destination =
   | 'Início'
@@ -207,27 +206,35 @@ export function UsageGuide({
 
   return (
     <div className="usage-guide">
-      <div>
+      <section className="panel usage-guide-intro" aria-label="Tutorial interativo">
+        <div>
+          <h2>Conheça o estoque passo a passo</h2>
+          <p>O tutorial destaca os principais recursos e acompanha você pelas telas.</p>
+        </div>
         <button type="button" className="primary" onClick={onStartTour}>
           Iniciar tutorial
         </button>
-      </div>
-      <details className="usage-guide-reference">
-        <summary>Consultar uma tarefa específica</summary>
-        <label>
-          Escolha uma tarefa
-          <SearchableSelect
-            value={current}
-            onChange={(event) => setIndex(Number(event.target.value))}
-          >
-            {visible.map(({ title }, index) => (
-              <option key={title} value={index}>
-                {title}
-              </option>
-            ))}
-          </SearchableSelect>
-        </label>
-        <section className="usage-guide-lesson" aria-labelledby="usage-guide-lesson">
+      </section>
+      <div className="usage-guide-reference">
+        <nav className="usage-guide-tasks" aria-label="Tarefas da guia de uso">
+          <h2>O que você precisa fazer?</h2>
+          {visible.map(({ title }, taskIndex) => (
+            <button
+              key={title}
+              type="button"
+              aria-current={current === taskIndex ? 'true' : undefined}
+              aria-controls="usage-guide-lesson-panel"
+              onClick={() => setIndex(taskIndex)}
+            >
+              {title}
+            </button>
+          ))}
+        </nav>
+        <section
+          id="usage-guide-lesson-panel"
+          className="panel usage-guide-lesson"
+          aria-labelledby="usage-guide-lesson"
+        >
           <div aria-live="polite">
             <h2 id="usage-guide-lesson">{lesson.title}</h2>
           </div>
@@ -268,7 +275,7 @@ export function UsageGuide({
             </button>
           )}
         </section>
-      </details>
+      </div>
     </div>
   );
 }

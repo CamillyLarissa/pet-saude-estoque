@@ -724,7 +724,7 @@ function App() {
     'Demonstração de alertas': 'Simule alarmes sem modificar o estoque operacional.',
     Configurações: '',
     Reposições: '',
-    'Guia de uso': 'Siga as setas para conhecer as telas do estoque.',
+    'Guia de uso': 'Escolha uma tarefa para consultar as orientações ou conheça as telas pelo tutorial.',
   };
   // Estados de configuração e acesso anteriores à interface principal.
   if (!isConfigured)

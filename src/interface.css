@@ -1403,6 +1403,95 @@ dialog.modal::backdrop {
   }
 }
 
+.usage-guide {
+  display: grid;
+  gap: 24px;
+}
+.usage-guide-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.usage-guide-intro h2,
+.usage-guide-tasks h2 {
+  font-size: 1.125rem;
+  margin-bottom: 8px;
+}
+.usage-guide-intro p {
+  color: var(--muted);
+  margin: 0;
+}
+.usage-guide-reference {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.usage-guide-tasks {
+  display: grid;
+  gap: 6px;
+}
+.usage-guide-tasks button {
+  min-height: 44px;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.usage-guide-tasks button:hover,
+.usage-guide-tasks button[aria-current='true'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.usage-guide-tasks button[aria-current='true'] {
+  font-weight: 600;
+}
+.usage-guide-lesson {
+  min-width: 0;
+}
+.usage-guide-lesson h2 {
+  font-size: 1.25rem;
+}
+.usage-guide-lesson ol {
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.usage-guide-lesson li + li {
+  margin-top: 10px;
+}
+.usage-guide-screenshot {
+  margin: 24px 0;
+}
+.usage-guide-screenshot img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.usage-guide-screenshot figcaption {
+  margin-top: 8px;
+}
+@media (max-width: 900px) {
+  .usage-guide-reference {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .usage-guide-tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .usage-guide-tasks h2 {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 480px) {
+  .usage-guide-tasks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Guided tour is portalled outside the inert application shell. */
 .usage-tour {
   position: fixed;
