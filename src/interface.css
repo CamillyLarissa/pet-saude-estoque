@@ -8,13 +8,13 @@
 :root {
   --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: var(--font-body);
-  --cs-paper: #f4f7fb;
+  --cs-paper: #f4f8fb;
   --cs-surface: #ffffff;
-  --cs-ink: #20334b;
+  --cs-ink: #1e293b;
   --cs-muted: #5e6e81;
-  --cs-line: #dde5ef;
-  --cs-blue: #195eb3;
-  --cs-blue-hover: #144e96;
+  --cs-line: #e2e8f0;
+  --cs-blue: #1565c0;
+  --cs-blue-hover: #1257a6;
   --cs-on-blue: #ffffff;
   --cs-soft: #eaf2fd;
   --cs-green: #08745e;
@@ -33,7 +33,7 @@
   --line: var(--cs-line);
   --accent: var(--cs-blue);
   --accent-hover: var(--cs-blue-hover);
-  --secondary: var(--cs-green);
+  --secondary: #2196f3;
   --soft: var(--cs-soft);
   --success: var(--cs-green);
   --warning: var(--cs-orange);

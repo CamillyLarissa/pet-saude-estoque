@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 /* 1. Design tokens, typography and shared controls */
 :root {
   font-family:
@@ -476,7 +478,9 @@ main {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 22px;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 1px 3px 0 rgba(0, 0, 0, 0.04),
+    0 1px 2px -1px rgba(0, 0, 0, 0.04);
 }
 .metric {
   position: relative;
@@ -488,7 +492,10 @@ main {
   border-radius: 12px;
   padding: 16px 18px;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
 }
 .metric:hover {
   transform: translateY(-2px);
@@ -629,7 +636,9 @@ main {
 }
 .action-button > svg:last-child {
   color: #94a3b8;
-  transition: transform 0.15s ease, color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    color 0.15s ease;
 }
 .action-button:hover:not(:disabled) > svg:last-child {
   color: var(--accent);
@@ -801,7 +810,9 @@ main {
 .alert-line-arrow {
   color: #94a3b8;
   font-size: 1rem;
-  transition: transform 0.15s ease, color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    color 0.15s ease;
 }
 .alert-line:hover .alert-line-arrow {
   transform: translateX(3px);
@@ -1724,7 +1735,9 @@ fieldset:disabled {
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.2;
-    transition: color 0.15s, background 0.15s;
+    transition:
+      color 0.15s,
+      background 0.15s;
   }
   .bottom-nav button svg {
     color: inherit;
@@ -2738,11 +2751,27 @@ button.header-user:hover {
 .sidebar-foot > p {
   color: #dbeafe;
 }
-.sidebar .brand-description strong, .sidebar .nav, .sidebar-signout { color: #FFFFFF; }
-.sidebar .nav-caption { color: #DBEAFE; }
-.sidebar .nav:hover, .sidebar-signout:hover { color: #FFFFFF; background: #ffffff14; }
-.sidebar .nav.selected { color: var(--accent); background: #FFFFFF; }
-.metric, .panel { box-shadow: 0 2px 8px #1e293b06; }
+.sidebar .brand-description strong,
+.sidebar .nav,
+.sidebar-signout {
+  color: #ffffff;
+}
+.sidebar .nav-caption {
+  color: #dbeafe;
+}
+.sidebar .nav:hover,
+.sidebar-signout:hover {
+  color: #ffffff;
+  background: #ffffff14;
+}
+.sidebar .nav.selected {
+  color: var(--accent);
+  background: #ffffff;
+}
+.metric,
+.panel {
+  box-shadow: 0 2px 8px #1e293b06;
+}
 
 /* Shared panel elevation */
 .metric,

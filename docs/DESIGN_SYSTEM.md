@@ -23,3 +23,14 @@ Reutilizar `.panel`, `.metric`, `.primary`, `.secondary`, `.tag`, os controles e
 Status sempre incluem texto: verde para adequado/conclu?do/entrada, ?mbar para aten??o/estoque cr?tico, vermelho para erro/estoque zerado, azul ou neutro para informa??es. N?o depender s? da cor. O verde principal e o azul secund?rio devem ser usados como destaque, sem assumir contraste suficiente para texto pequeno sobre branco; usar tons mais escuros para r?tulos.
 
 Gr?ficos usam azul e verde, com legenda textual consistente. Evitar gradientes decorativos, sombras fortes e novos estilos isolados. Preservar os arquivos de logomarca existentes e os fluxos funcionais. Mudan?as futuras devem seguir estes padr?es sem redesenhar telas fora do escopo.
+
+
+## Implementação vigente — 27/11/2026
+
+A aplicação carrega `styles.css` e depois `interface.css`. Este último importa `tokens.css` e `base.css`; suas variáveis finais precisam permanecer alinhadas às diretrizes institucionais.
+
+- Inter é a fonte da aplicação. `styles.css` carrega os pesos 400, 500, 600 e 700 via Google Fonts com `display=swap`; sem rede, usar os fallbacks de sistema. Os arquivos Manrope legados não são carregados pela aplicação.
+- Azul principal: `#1565C0`; azul secundário: `#2196F3`; fundo: `#F4F8FB`; texto: `#1E293B`; borda: `#E2E8F0`.
+- Verde complementar e rótulos de sucesso usam `#08745E`, um tom escuro para legibilidade. Avisos e erros também usam variantes escuras; não clarear textos de status apenas para igualar uma cor decorativa.
+- Logomarca e ícones Lucide permanecem preservados. Reutilizar componentes existentes e status com texto.
+- Alterações de tokens devem considerar a cascata final, inclusive os aliases `--cs-*`. A presença de um token no primeiro arquivo não garante que ele seja a cor efetivamente aplicada.
