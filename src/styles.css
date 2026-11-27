@@ -422,7 +422,7 @@ main {
   flex-shrink: 0;
   margin: 0;
   padding: 18px var(--page-gutter);
-  background: #fff;
+  background: transparent;
 }
 .footer-brand {
   display: flex;
@@ -434,6 +434,7 @@ main {
   width: 128px;
   max-width: 100%;
   height: auto;
+  mix-blend-mode: multiply;
   clip-path: inset(2px 0 0);
 }
 .footer-brand > span {
