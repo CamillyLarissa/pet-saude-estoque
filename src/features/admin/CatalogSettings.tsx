@@ -193,11 +193,19 @@ export function CatalogSettings() {
 }
 export function CatalogDatalists() {
   const [options, setOptions] = useState<Option[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const r = await supabase.from('catalogo_opcoes').select('*').eq('ativo', true);
-      if (active) setOptions(r.data || []);
+      try {
+        const r = await supabase.from('catalogo_opcoes').select('*').eq('ativo', true);
+        if (!active) return;
+        setFailed(Boolean(r.error));
+        if (!r.error) setOptions(r.data || []);
+      } catch {
+        if (active) setFailed(true);
+      }
     };
     void load();
     const timer = setInterval(() => void load(), 60000);
@@ -205,9 +213,24 @@ export function CatalogDatalists() {
       active = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [retry]);
   return (
     <>
+      {failed && (
+        <div className="notice feature-actions" role="status">
+          <span>
+            Não foi possível atualizar as sugestões de setores, categorias e unidades. Você pode
+            preencher os campos manualmente.
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
       {['setor', 'categoria', 'unidade'].map((type) => (
         <datalist id={'catalog-' + type} key={type}>
           {options
