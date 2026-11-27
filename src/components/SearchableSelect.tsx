@@ -51,10 +51,11 @@ export function SearchableSelect({
       const above = rect.top - 14;
       const upwards = below < 240 && above > below;
       const height = Math.max(90, Math.min(280, upwards ? above : below));
+      const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 24);
       setPlacement({
-        left: rect.left,
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)),
         top: upwards ? rect.top - height - 6 : rect.bottom + 6,
-        width: rect.width,
+        width,
         height,
       });
     };

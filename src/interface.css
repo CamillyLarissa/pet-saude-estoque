@@ -1104,6 +1104,19 @@ dialog.modal::backdrop {
   background: transparent;
   box-shadow: none;
 }
+.select-picker-search input,
+.select-picker-search input:focus,
+.select-picker-search input:focus-visible {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 8px 0;
+}
 .alerts-inbox {
   padding: 0;
   border: 0;
