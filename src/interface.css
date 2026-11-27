@@ -1407,15 +1407,6 @@ dialog.modal::backdrop {
   display: grid;
   gap: 24px;
 }
-.usage-guide-intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--line);
-}
 .usage-guide h2,
 .usage-guide h3,
 .usage-guide strong,
@@ -1423,14 +1414,9 @@ dialog.modal::backdrop {
 .usage-guide button.secondary {
   font-weight: 500;
 }
-.usage-guide-intro h2,
 .usage-guide-tasks h2 {
   font-size: 1.125rem;
   margin-bottom: 8px;
-}
-.usage-guide-intro p {
-  color: var(--muted);
-  margin: 0;
 }
 .usage-guide-reference {
   display: grid;

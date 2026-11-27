@@ -724,7 +724,7 @@ function App() {
     'Demonstração de alertas': 'Simule alarmes sem modificar o estoque operacional.',
     Configurações: '',
     Reposições: '',
-    'Guia de uso': 'Escolha uma tarefa para consultar as orientações ou conheça as telas pelo tutorial.',
+    'Guia de uso': 'Consulte as orientações de cada tarefa.',
   };
   // Estados de configuração e acesso anteriores à interface principal.
   if (!isConfigured)
@@ -996,6 +996,18 @@ function App() {
               </h1>
               {descriptions[page] && <p>{descriptions[page]}</p>}
             </div>
+            {page === 'Guia de uso' && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  navigate('Início', false);
+                  setTourOpen(true);
+                }}
+              >
+                Iniciar tutorial interativo
+              </button>
+            )}
           </div>
           {loading && (
             <div className="notice" role="status">
@@ -1139,10 +1151,6 @@ function App() {
           )}
           <div hidden={page !== 'Guia de uso'}>
             <UsageGuide
-              onStartTour={() => {
-                navigate('Início', false);
-                setTourOpen(true);
-              }}
               canEdit={canEdit}
               admin={profile.papel === 'admin'}
               canMove={!loading && active.length > 0}

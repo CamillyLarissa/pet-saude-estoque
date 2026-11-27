@@ -183,13 +183,11 @@ const screenByDestination: Record<Destination, string> = {
 };
 
 export function UsageGuide({
-  onStartTour,
   canEdit,
   admin,
   canMove,
   onOpen,
 }: {
-  onStartTour: () => void;
   canEdit: boolean;
   admin: boolean;
   canMove: boolean;
@@ -206,15 +204,6 @@ export function UsageGuide({
 
   return (
     <div className="usage-guide">
-      <section className="usage-guide-intro" aria-label="Tutorial interativo">
-        <div>
-          <h2>Tutorial interativo</h2>
-          <p>Percorra as telas com orientações sobre cada recurso.</p>
-        </div>
-        <button type="button" className="primary" onClick={onStartTour}>
-          Iniciar tutorial
-        </button>
-      </section>
       <div className="usage-guide-reference">
         <nav className="usage-guide-tasks" aria-label="Tarefas da guia de uso">
           <h2>O que você precisa fazer?</h2>
