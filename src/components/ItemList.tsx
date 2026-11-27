@@ -1,4 +1,5 @@
 import { MaterialIcon } from './MaterialIcon';
+import { PackageSearch } from 'lucide-react';
 import type { Item } from '../domain/types';
 import { getStockStatus, getUsableStockStatus } from '../domain/stock';
 
@@ -15,6 +16,17 @@ export function ItemList({
   onInspect?: (i: Item) => void;
   emptyText?: string;
 }) {
+  if (rows.length === 0) {
+    return (
+      <div className="empty-state material-list-empty" role="status">
+        <PackageSearch size={24} aria-hidden="true" />
+        <p>
+          {emptyText ||
+            'Nenhum material precisa de reposição. Se ainda não há materiais cadastrados, acesse Materiais para começar.'}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="table-wrap material-list-table">
       <table role="table">
@@ -36,18 +48,20 @@ export function ItemList({
             return (
               <tr role="row" key={i.id}>
                 <td role="cell" data-label="Material">
-                  <MaterialIcon name={i.nome} />
-                  {onInspect ? (
-                    <button
-                      type="button"
-                      className="material-name-link"
-                      onClick={() => onInspect(i)}
-                    >
-                      {i.nome}
-                    </button>
-                  ) : (
-                    <b>{i.nome}</b>
-                  )}
+                  <div className="table-identity">
+                    <MaterialIcon name={i.nome} />
+                    {onInspect ? (
+                      <button
+                        type="button"
+                        className="material-name-link"
+                        onClick={() => onInspect(i)}
+                      >
+                        {i.nome}
+                      </button>
+                    ) : (
+                      <b className="table-title">{i.nome}</b>
+                    )}
+                  </div>
                 </td>
                 <td role="cell" data-label="Categoria">
                   {i.categoria}
@@ -79,7 +93,9 @@ export function ItemList({
                       status === 'Saldo sem lote' ||
                       status === 'Aguardando primeira entrada'
                         ? 'indefinido'
-                        : status.toLowerCase())
+                        : status === 'Sem saldo para retirada'
+                          ? 'zerado'
+                          : status.toLowerCase())
                     }
                   >
                     {status === 'Crítico'
@@ -96,12 +112,6 @@ export function ItemList({
           })}
         </tbody>
       </table>
-      {rows.length === 0 && (
-        <div className="empty">
-          {emptyText ||
-            'Nenhum material precisa de reposição. Se ainda não há materiais cadastrados, acesse Materiais para começar.'}
-        </div>
-      )}
     </div>
   );
 }

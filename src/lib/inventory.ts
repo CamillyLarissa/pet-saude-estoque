@@ -44,10 +44,14 @@ export const inventory = {
   async listLots() {
     return listAll<Lot>('lotes', 'validade');
   },
-  async createItem(item: ItemInput, trackLots = false) {
+  async createItem(item: ItemInput, trackLots = false, code = '') {
     return supabase
       .from('insumos')
-      .insert(trackLots ? { ...item, controla_lote: true } : item)
+      .insert({
+        ...item,
+        ...(trackLots ? { controla_lote: true } : {}),
+        ...(code.trim() ? { codigo: code.trim() } : {}),
+      })
       .select()
       .single();
   },

@@ -34,6 +34,16 @@
   --danger: #b91c1c;
   --danger-hover: #991b1b;
   --danger-soft: #fee2e2;
+  --correction: #6d28a8;
+  --correction-soft: #f3eafa;
+  --movement-entry: var(--success);
+  --movement-entry-soft: var(--success-soft);
+  --movement-exit: var(--warning);
+  --movement-exit-soft: var(--warning-soft);
+  --movement-increase: var(--correction);
+  --movement-increase-soft: var(--correction-soft);
+  --movement-decrease: var(--danger);
+  --movement-decrease-soft: var(--danger-soft);
   --neutral-text: var(--muted);
   --neutral-soft: #f1f5f9;
   --status-font-size: 0.875rem;

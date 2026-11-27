@@ -79,10 +79,6 @@
     padding: 18px 14px;
   }
 
-  .material-page {
-    padding: 0;
-  }
-
   .table-wrap {
     overflow: visible;
     border: 0;
@@ -150,6 +146,19 @@
 }
 
 @container workspace (max-width: 420px) {
+  .material-status-filter {
+    flex: 1;
+  }
+
+  .material-clear {
+    width: 48px;
+    padding-inline: 0;
+  }
+
+  .material-clear span {
+    display: none;
+  }
+
   .history-filters,
   .report-filters {
     grid-template-columns: minmax(0, 1fr);
@@ -297,6 +306,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .material-details .material-detail-summary-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .material-details .material-detail-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+  }
+
+  .material-detail-tabs button {
+    min-width: 0;
+    padding-inline: 4px;
+  }
+
+  .material-detail-summary-facts > .material-detail-available {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .material-detail-stock-actions > .primary,
+  .material-detail-stock-actions > .secondary {
+    flex: 1 1 160px;
+  }
+
+  .material-detail-stock-actions > .text-button {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
   .feature-form,
   .feature-form label,
   .form-grid > *,
@@ -368,5 +408,157 @@
 
   .expiry-settings-field label {
     grid-template-columns: auto minmax(0, 88px) auto;
+  }
+}
+
+/* Let enlarged text reflow instead of clipping controls or stretching dialogs. */
+.content > *,
+.panel > *,
+.modal form > *,
+.form-grid > *,
+.action-dialog-buttons > * {
+  min-width: 0;
+}
+
+.modal-title h2,
+.action-dialog h2,
+.action-dialog p,
+.usage-guide-tasks button,
+.material-name-link {
+  overflow-wrap: anywhere;
+}
+
+.modal-title > button {
+  flex-shrink: 0;
+}
+
+.primary,
+.secondary {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.select-picker-trigger span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.select-picker-trigger svg {
+  flex-shrink: 0;
+}
+
+@container workspace (max-width: 680px) {
+  .table-wrap .table-identity {
+    align-items: flex-start;
+  }
+
+  .table-wrap .tag {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .material-detail-summary-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .modal-title h2,
+  .modal-title > div {
+    min-width: 0;
+  }
+
+  .action-dialog {
+    padding: 20px 16px;
+  }
+
+  .action-dialog-buttons {
+    flex-wrap: wrap;
+  }
+
+  .action-dialog-buttons > button {
+    flex: 1 1 100%;
+  }
+
+  .home-stock-actions-buttons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .material-details .material-detail-summary-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Landscape phones and zoomed desktop windows need room to scroll the page. */
+@media (max-height: 500px) {
+  .header {
+    position: static;
+  }
+
+  .sidebar {
+    overflow-y: auto;
+  }
+}
+
+/* Navigation labels also need to wrap when the user enlarges text. */
+.material-detail-tabs button,
+.catalog-tabs button,
+.desk-filters button,
+.settings-navigation button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  height: auto;
+}
+
+/* The six-column action ledger needs more room when text is enlarged. */
+@container workspace (max-width: 70rem) {
+  .stock-actions-table {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .stock-actions-table table,
+  .stock-actions-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .stock-actions-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stock-actions-table tbody tr {
+    display: block;
+    margin: 12px 0;
+    padding: 4px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .stock-actions-table tbody td {
+    display: block;
+    width: 100%;
+    padding: 12px 0;
+    overflow-wrap: anywhere;
+  }
+  .stock-actions-table tbody td::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .stock-actions-table tbody td:last-child {
+    border: 0;
   }
 }

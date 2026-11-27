@@ -1,0 +1,210 @@
+[
+  {
+    "codigo": "INS-001",
+    "nome": "Luva de procedimento — tam. P",
+    "categoria": "EPI",
+    "unidade": "caixa",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-002",
+    "nome": "Luva de procedimento — tam. M",
+    "categoria": "EPI",
+    "unidade": "caixa",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-003",
+    "nome": "Luva de procedimento — tam. G",
+    "categoria": "EPI",
+    "unidade": "caixa",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-004",
+    "nome": "Máscara cirúrgica descartável",
+    "categoria": "EPI",
+    "unidade": "caixa",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-005",
+    "nome": "Touca descartável",
+    "categoria": "EPI",
+    "unidade": "pacote",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-006",
+    "nome": "Teste rápido — HIV",
+    "categoria": "Testes rápidos",
+    "unidade": "teste",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-007",
+    "nome": "Teste rápido — Sífilis",
+    "categoria": "Testes rápidos",
+    "unidade": "teste",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-008",
+    "nome": "Teste rápido — Hepatite B",
+    "categoria": "Testes rápidos",
+    "unidade": "teste",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-009",
+    "nome": "Teste rápido — Hepatite C",
+    "categoria": "Testes rápidos",
+    "unidade": "teste",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-010",
+    "nome": "Kit de coleta DNA-HPV",
+    "categoria": "Testes laboratoriais",
+    "unidade": "kit",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-011",
+    "nome": "Gaze",
+    "categoria": "Curativo",
+    "unidade": "pacote",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-012",
+    "nome": "Atadura de crepe",
+    "categoria": "Curativo",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-013",
+    "nome": "Soro fisiológico 0,9%",
+    "categoria": "Soluções e antissépticos",
+    "unidade": "frasco",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-014",
+    "nome": "Álcool 70%",
+    "categoria": "Soluções e antissépticos",
+    "unidade": "frasco",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-015",
+    "nome": "Algodão hidrófilo",
+    "categoria": "Curativo",
+    "unidade": "rolo",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-016",
+    "nome": "Receituário de controle especial — branco",
+    "categoria": "Impressos controlados",
+    "unidade": "bloco",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-017",
+    "nome": "Receituário de controle especial — azul",
+    "categoria": "Impressos controlados",
+    "unidade": "bloco",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-018",
+    "nome": "Agulha descartável 25x7",
+    "categoria": "Agulhas e seringas",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-019",
+    "nome": "Seringa descartável",
+    "categoria": "Agulhas e seringas",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-020",
+    "nome": "Papel grau cirúrgico",
+    "categoria": "Esterilização",
+    "unidade": "rolo",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-021",
+    "nome": "Caneta para glicemia (lancetador)",
+    "categoria": "Glicemia",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-022",
+    "nome": "Fita para glicemia",
+    "categoria": "Glicemia",
+    "unidade": "tubo",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-023",
+    "nome": "Espéculo vaginal — tam. P",
+    "categoria": "Ginecológico",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-024",
+    "nome": "Espéculo vaginal — tam. M",
+    "categoria": "Ginecológico",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-025",
+    "nome": "Espéculo vaginal — tam. G",
+    "categoria": "Ginecológico",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  },
+  {
+    "codigo": "INS-026",
+    "nome": "Caixa coletora de perfurocortantes",
+    "categoria": "Descarte",
+    "unidade": "unidade",
+    "estoque_minimo": 5,
+    "ativo": true
+  }
+]

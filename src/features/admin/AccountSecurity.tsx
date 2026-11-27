@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+import { userMessage } from '../../lib/userMessage';
+import { useState } from 'react';
 import { supabase } from '../../lib/client';
 import { useActionDialog } from '../../components/ActionDialogProvider';
 export function AccountSecurity() {
@@ -13,7 +14,7 @@ export function AccountSecurity() {
         e.preventDefault();
         if (busy) return;
         if (password !== repeat) {
-          notify('As senhas devem ser iguais.');
+          notify('As duas senhas devem ser iguais. Digite a mesma senha nos dois campos.');
           return;
         }
         if (
@@ -33,7 +34,7 @@ export function AccountSecurity() {
           setRepeat('');
           notify('Senha atualizada.', 'success');
         } catch (e) {
-          notify(e instanceof Error ? e.message : String(e));
+          notify(userMessage(e));
         } finally {
           setBusy(false);
         }

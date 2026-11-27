@@ -42,7 +42,7 @@ const stops = [
     page: 'Reposições',
     target: '.content > .heading h1',
     title: 'Acompanhe um pedido',
-    text: 'Solicite pelo detalhe do material e acompanhe aqui. O responsável registra o envio ao almoxarifado e a entrada quando o material chega.',
+    text: 'Use Registrar pedido de reposição nesta página ou no detalhe do material. O registro não envia o pedido ao almoxarifado. O responsável registra o envio ao almoxarifado e a entrada quando o material chega.',
   },
   {
     page: 'Relatórios',
@@ -60,7 +60,7 @@ const stops = [
     page: 'Configurações',
     target: '.settings-navigation, #inactive-materials-title',
     title: 'Ajuste as opções da unidade',
-    text: 'Use as seções de Configurações para gerenciar as opções disponíveis ao seu perfil.',
+    text: 'Use as seções de Configurações para gerenciar as opções disponíveis para sua conta.',
     restricted: true,
   },
 ] as const;

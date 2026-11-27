@@ -1,3 +1,4 @@
+import { userMessage } from '../../lib/userMessage';
 import { usePagedList, usePageSize } from '../../lib/usePageSize';
 import { Pagination } from '../../components/Pagination';
 import { SearchableSelect } from '../../components/SearchableSelect';
@@ -14,7 +15,6 @@ export function OperationsPage({
   canEdit,
   onChange,
   adjustmentItem,
-  initialCount = false,
   expiryWindow = 30,
   lotSearch = '',
   onClearLotSearch,
@@ -27,7 +27,6 @@ export function OperationsPage({
   canEdit: boolean;
   onChange: () => Promise<void>;
   adjustmentItem?: Item;
-  initialCount?: boolean;
   expiryWindow?: number;
   lotSearch?: string;
   onClearLotSearch?: () => void;
@@ -36,16 +35,15 @@ export function OperationsPage({
   onInspect?: (item: Item, lotId: string) => void;
 }) {
   const { notify, confirmAction } = useActionDialog();
-  const [type, setType] = useState(initialCount ? 'ajuste_positivo' : 'ajuste_negativo'),
+  const [type, setType] = useState('ajuste_negativo'),
     [qty, setQty] = useState(1),
     [sector, setSector] = useState(''),
-    [reason, setReason] = useState(initialCount ? 'Contagem inicial' : ''),
+    [reason, setReason] = useState(''),
     [note, setNote] = useState(''),
     [date, setDate] = useState(() => todayInFortaleza()),
     [number, setNumber] = useState(''),
     [expiry, setExpiry] = useState(''),
     [lotId, setLotId] = useState(''),
-    [code, setCode] = useState(adjustmentItem?.codigo || ''),
     [control, setControl] = useState(Boolean(adjustmentItem?.controla_lote)),
     [busy, setBusy] = useState(false),
     [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -53,6 +51,7 @@ export function OperationsPage({
   const [lotPage, setLotPage] = useState(1);
   useEffect(() => setLotPage(1), [lotSearch]);
   const [reconcileRows, setReconcileRows] = useState(1);
+  const [distributed, setDistributed] = useState(0);
   const today = todayInFortaleza();
   const expired = (lot: Lot) => Boolean(lot.validade && lot.validade < today);
   const normalize = (value: string) =>
@@ -71,15 +70,15 @@ export function OperationsPage({
     )
     .sort((a, b) => (a.validade || '9999').localeCompare(b.validade || '9999'));
   const hasTrackedMaterials = items.some((item) => item.ativo && item.controla_lote);
-  const lotPageSize = usePageSize(2, 1);
+  const lotPageSize = usePageSize();
   const lotPages = Math.max(1, Math.ceil(filteredLots.length / lotPageSize));
   const currentLotPage = Math.min(lotPage, lotPages);
   const operationName =
-    type === 'ajuste_positivo' ? 'Aumento de saldo por ajuste' : 'Redução de saldo por ajuste';
+    type === 'ajuste_positivo' ? 'Correção: aumento do estoque' : 'Correção: redução do estoque';
   const formatDate = (value: string | null) =>
     value ? value.split('-').reverse().join('/') : 'Não informada';
   const item = adjustmentItem;
-  const inactive = usePagedList(showInactive ? items.filter((item) => !item.ativo) : [], 5, 5);
+  const inactive = usePagedList(showInactive ? items.filter((item) => !item.ativo) : []);
   const positive = type === 'ajuste_positivo';
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
@@ -88,7 +87,7 @@ export function OperationsPage({
       await action();
       await onChange();
     } catch (e) {
-      notify(e instanceof Error ? e.message : String(e));
+      notify(userMessage(e));
     } finally {
       setBusy(false);
     }
@@ -100,7 +99,7 @@ export function OperationsPage({
       if (
         !(await confirmAction({
           title: 'Confirmar operação de estoque?',
-          description: `${operationName}: ${qty} ${item.unidade} de ${item.nome}. ${reason || 'Movimentação regular'}. O histórico não poderá ser apagado.`,
+          description: `${operationName}: ${qty} ${item.unidade} de ${item.nome}. ${reason || 'Movimentação regular'}. Total registrado: ${item.saldo} ${item.unidade}. Após a correção: ${item.saldo + (positive ? qty : -qty)} ${item.unidade}. O histórico não poderá ser apagado.`,
           confirmLabel: 'Registrar operação',
           variant: positive ? 'warning' : 'danger',
         }))
@@ -185,13 +184,14 @@ export function OperationsPage({
                   setRequestId(crypto.randomUUID());
                 }}
               >
-                <option value="ajuste_negativo">Reduzir o saldo (perda ou descarte)</option>
-                <option value="ajuste_positivo">Aumentar o saldo contado</option>
+                <option value="ajuste_negativo">Reduzir a quantidade (perda ou descarte)</option>
+                <option value="ajuste_positivo">Aumentar a quantidade registrada</option>
               </SearchableSelect>
             </label>
             <div className="form-grid">
               <label>
-                Quantidade ({item?.unidade || 'unidade do item'})
+                {positive ? 'Quantidade a acrescentar' : 'Quantidade a retirar'} (
+                {item?.unidade || 'unidade do item'})
                 <input
                   type="number"
                   required
@@ -205,7 +205,7 @@ export function OperationsPage({
                 />
               </label>
               <label>
-                Data do movimento
+                Data da correção
                 <input
                   type="date"
                   required
@@ -233,6 +233,17 @@ export function OperationsPage({
                 Ex.: Sala de vacina.
               </span>
             </label>
+            <div className="notice" role="status">
+              <p>Informe somente a diferença, e não o total contado.</p>
+              <p>
+                Registrado: {item.saldo} {item.unidade} → {positive ? 'Acrescentar' : 'Retirar'}:{' '}
+                {qty} {item.unidade} → Ficará: {item.saldo + (positive ? qty : -qty)} {item.unidade}
+                .
+              </p>
+              {!positive && qty > item.saldo && (
+                <p>A quantidade a retirar é maior que o total registrado. Confira o valor.</p>
+              )}
+            </div>
             <label>
               Motivo do ajuste (obrigatório)
               <input
@@ -325,14 +336,23 @@ export function OperationsPage({
       )}
       {canEdit && item?.ativo && !item.controla_lote && item.saldo > 0 && (
         <details key={item.id} className="panel lot-admin">
-          <summary>Vincular saldo existente aos lotes</summary>
+          <summary>Cadastrar os lotes do material que já está no estoque</summary>
           <p>
-            Confira as embalagens. A soma dos lotes deve ser igual a {item.saldo} {item.unidade}, o
-            saldo atual de {item.nome}.
+            1. Confira as embalagens. 2. Preencha cada lote abaixo. 3. Confira o total antes de
+            salvar. A soma dos lotes deve ser igual a {item.saldo} {item.unidade}, o saldo atual de{' '}
+            {item.nome}.
           </p>
           <form
             aria-busy={busy}
             className="feature-form"
+            onChange={(event) => {
+              const data = new FormData(event.currentTarget);
+              setDistributed(
+                data
+                  .getAll('quantidade')
+                  .reduce<number>((total, value) => total + (Number(value) || 0), 0),
+              );
+            }}
             onSubmit={(event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
@@ -368,6 +388,7 @@ export function OperationsPage({
                 if (result.error) throw new Error(result.error.message);
                 setControl(true);
                 setReconcileRows(1);
+                setDistributed(0);
                 notify('Lotes vinculados. O controle por lote está ativo.', 'success');
               });
             }}
@@ -389,6 +410,12 @@ export function OperationsPage({
                 </label>
               </fieldset>
             ))}
+            <p className="help-text" role="status">
+              Distribuído: {distributed} de {item.saldo} {item.unidade}.{' '}
+              {distributed > item.saldo
+                ? `O total ultrapassa o estoque em ${distributed - item.saldo} ${item.unidade}. Confira as quantidades.`
+                : `Faltam distribuir ${item.saldo - distributed} ${item.unidade}.`}
+            </p>
             <div className="feature-actions">
               <button
                 type="button"
@@ -403,7 +430,20 @@ export function OperationsPage({
                   type="button"
                   className="text-button"
                   disabled={busy}
-                  onClick={() => setReconcileRows(reconcileRows - 1)}
+                  onClick={(event) => {
+                    const form = event.currentTarget.closest('form');
+                    const quantities = form
+                      ? Array.from(
+                          form.querySelectorAll<HTMLInputElement>('input[name="quantidade"]'),
+                        )
+                      : [];
+                    setDistributed(
+                      quantities
+                        .slice(0, -1)
+                        .reduce((total, input) => total + (Number(input.value) || 0), 0),
+                    );
+                    setReconcileRows(reconcileRows - 1);
+                  }}
                 >
                   Remover último lote
                 </button>
@@ -417,10 +457,10 @@ export function OperationsPage({
       )}
       {canEdit && item?.ativo && (
         <details className="panel lot-admin">
-          <summary>Configurar código e controle por lote</summary>
+          <summary>Configurar controle por lote</summary>
           <p className="muted">
-            Ativar controle por lote exige saldo conciliado. Não são gerados lotes ou saldos
-            fictícios.
+            Para ativar o controle por lote, a quantidade deve estar conferida e distribuída entre
+            os lotes. Não são gerados lotes ou saldos fictícios.
           </p>
           <form
             aria-busy={busy}
@@ -432,14 +472,14 @@ export function OperationsPage({
                   !(await confirmAction({
                     title: 'Alterar controle do material?',
                     description:
-                      'Confira o código e se este material exige lote e validade. A configuração será auditada.',
-                    confirmLabel: 'Salvar identificação',
+                      'Confira se este material exige lote e validade. A alteração ficará no histórico.',
+                    confirmLabel: 'Salvar controle por lote',
                   }))
                 )
                   return;
                 const r = await supabase.rpc('configurar_insumo', {
                   p_id: item.id,
-                  p_codigo: code,
+                  p_codigo: item.codigo ?? null,
                   p_controla_lote: control,
                 });
                 if (r.error) throw r.error;
@@ -447,14 +487,6 @@ export function OperationsPage({
               });
             }}
           >
-            <label>
-              Código da planilha
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Preencha o código validado pela UBS"
-              />
-            </label>
             <label className="check-label">
               <input
                 type="checkbox"
@@ -465,7 +497,7 @@ export function OperationsPage({
               Exigir lote e validade nas entradas e rastrear as saídas
             </label>
             <button className="secondary" disabled={busy}>
-              Salvar identificação
+              Salvar controle por lote
             </button>
           </form>
         </details>
@@ -518,32 +550,22 @@ export function OperationsPage({
         <section className="panel lot-consultation" aria-label="Lista de lotes">
           {lots.length > 0 && (
             <>
-              <div className="lot-consultation-controls">
-                <div
-                  className="desk-filters filter-options lot-filters"
-                  role="group"
-                  aria-label="Filtrar lotes"
-                >
-                  {(
-                    [
-                      ['all', 'Todos'],
-                      ['expiring', 'A vencer'],
-                      ['expired', 'Vencidos'],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      type="button"
-                      key={value}
-                      aria-pressed={lotFilter === value}
-                      onClick={() => {
-                        setLotFilter(value);
-                        setLotPage(1);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+              <div className="material-filter-bar">
+                <label className="material-status-filter">
+                  Situação dos lotes
+                  <SearchableSelect
+                    aria-label="Filtrar lotes por situação"
+                    value={lotFilter}
+                    onChange={(event) => {
+                      setLotFilter(event.target.value as 'all' | 'expiring' | 'expired');
+                      setLotPage(1);
+                    }}
+                  >
+                    <option value="all">Todos</option>
+                    <option value="expiring">A vencer</option>
+                    <option value="expired">Vencidos</option>
+                  </SearchableSelect>
+                </label>
               </div>
               <p className="help-text" role="status">
                 {filteredLots.length}{' '}
@@ -557,7 +579,7 @@ export function OperationsPage({
               <table role="table">
                 <thead role="rowgroup">
                   <tr role="row">
-                    {['Material', 'Código', 'Lote', 'Validade', 'Saldo', 'Situação'].map(
+                    {['Material', 'Código', 'Lote', 'Validade', 'Estoque', 'Situação'].map(
                       (label) => (
                         <th key={label} scope="col">
                           {label}
@@ -576,7 +598,9 @@ export function OperationsPage({
                       return (
                         <tr role="row" key={lot.id}>
                           <td role="cell" data-label="Material">
-                            {material?.nome ?? 'Material indisponível'}
+                            <span className="table-title">
+                              {material?.nome ?? 'Material indisponível'}
+                            </span>
                           </td>
                           <td role="cell" data-label="Código">
                             {material?.codigo || '—'}
@@ -601,7 +625,7 @@ export function OperationsPage({
                               <div className="help-text">{lotExpiryLabel(lot.validade, today)}</div>
                             )}
                           </td>
-                          <td role="cell" data-label="Saldo">
+                          <td role="cell" data-label="Estoque">
                             {lot.saldo} {material?.unidade}
                           </td>
                           <td role="cell" data-label="Situação">

@@ -47,11 +47,16 @@ A aplicação carrega `styles.css` (que importa `tokens.css`), depois `interface
 
 ### Padrões entre telas
 
-- Usar `.desk-filters` para abas de navegação entre consultas ou seções. Acrescentar `.filter-options` quando os botões filtram resultados, como situação dos materiais, lotes, notificações e agrupamento de relatórios. Preservar `aria-pressed` e o nome do grupo.
+- Usar `.desk-filters` para abas de navegação entre consultas ou seções. Acrescentar `.filter-options` quando os botões filtram resultados, como situação dos lotes e agrupamento de relatórios. Preservar `aria-pressed` e o nome do grupo. Em Materiais, Situação do estoque é um seletor, com a ação de limpar ao lado. Em Notificações, Situação (Pendentes/Resolvidos), Assunto e Urgência são seletores com o mesmo estilo e alinhamento; eles filtram a mesma lista.
 - Títulos de página usam 24 px e peso 600; descrições ficam 8 px abaixo. Manter o cabeçalho compacto de Reposições, com sua orientação logo abaixo.
 - Grades controlam a separação entre cards: painéis diretamente em `.feature-stack`, `.account-grid` e nas grades do dashboard não somam margem inferior ao espaçamento da grade.
 - Tabelas compartilham borda, fundo e raio de 12 px em `.table-wrap`. No espaço compacto, a mesma estrutura vira cartões com rótulos em `data-label`.
+- Ícones e títulos de células usam `.table-identity`; títulos usam `.table-title` ou `.material-name-link`, com peso 600 e a mesma altura de linha. Usar `.tag` também para urgência das notificações, sem criar outra versão visual de etiqueta.
 - Usar `.empty-state` para listas sem resultados; `.empty`, `.lot-empty` e `.material-detail-empty` compartilham alinhamento e tipografia. Preservar orientações e ações de recuperação específicas de cada tela.
 - Campos e seletores básicos usam altura mínima de 48 px para alinhamento. “Data inicial” e “Data final” são os rótulos dos filtros de período.
 - Ações primárias seguem o azul institucional. Confirmações destrutivas usam `.primary.critical-action`, com `--danger` e `--danger-hover`; ações secundárias destrutivas usam `.secondary.danger-button`. Preservar os rótulos e as confirmações existentes.
 - Em celulares, as seções de Configurações usam duas colunas, e as abas Setores, Categorias e Unidades ficam na mesma linha. As regras desses ajustes ficam em `mobile.css`.
+- Nos detalhes do material, Resumo, Lotes, Movimentações e Reposição são seções de navegação. No desktop, o resumo mostra disponível, total registrado e mínimo em três colunas sem cartões individuais. No celular, o disponível fica acima dos demais. O código acompanha a categoria no cabeçalho. As ações de estoque ficam juntas, com receber e retirar em destaque; corrigir e editar usam botões de texto, e desativar tem texto vermelho sem fundo colorido. Preservar os controles de acesso e confirmações existentes.
+- Em Notificações, a ajuda fica alinhada à direita, sem título “Filtros”; os três seletores ocupam a linha seguinte com larguras iguais. O cabeçalho e os controles da coluna Ações são centralizados.
+
+- Lista de materiais e Lotes e validades usam o mesmo painel `.panel` das demais consultas, sem retirar seu fundo, borda ou espaçamento. Os filtros ficam dentro do painel, sem um segundo cartão, com seletores de situação no mesmo padrão.
