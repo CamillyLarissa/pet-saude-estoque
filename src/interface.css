@@ -120,6 +120,40 @@ th {
   border: 0;
   box-shadow: none;
 }
+.movement-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.movement-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.movement-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.movement-menu-options {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 240px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #1e293b20;
+}
+.movement-menu-options button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+}
+.movement-menu-options button:hover:not(:disabled) {
+  background: var(--soft);
+}
 
 .cs-brand,
 .brand {
