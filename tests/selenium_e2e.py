@@ -58,6 +58,18 @@ try:
             browser.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
         wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, ".heading h1")))
         wait.until(lambda d: d.find_element(By.CSS_SELECTOR, ".content").get_attribute("aria-busy") == "false")
+        header_fits = browser.execute_script("""
+            const controls = [...document.querySelectorAll(
+                '.menu-toggle, .header-register > summary, .notification-bell, .header-search'
+            )].filter(el => el.getClientRects().length);
+            const rects = controls.map(el => el.getBoundingClientRect());
+            return rects.every((a, i) => a.left >= 0 && a.right <= innerWidth &&
+                rects.every((b, j) => i === j || a.right <= b.left ||
+                    a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)) &&
+                controls.every(el => el.matches('.notification-bell') ||
+                    el.scrollWidth <= el.clientWidth + 1);
+        """)
+        assert header_fits, f"Controles do cabeçalho sobrepostos ou cortados em {width}px"
         heading = browser.find_element(By.CSS_SELECTOR, ".heading h1").text
         assert heading, f"Título ausente em {width}px"
         if width in (390, 1440) and os.environ.get("E2E_SCREENSHOT_DIR"):

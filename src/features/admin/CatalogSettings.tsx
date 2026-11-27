@@ -1,25 +1,32 @@
+import { userMessage } from '../../lib/userMessage';
 import { usePageSize } from '../../lib/usePageSize';
 import { Pagination } from '../../components/Pagination';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/client';
 import { useActionDialog } from '../../components/ActionDialogProvider';
-type Option = { id: string; tipo: string; valor: string; ativo: boolean; validado: boolean };
+export type CatalogOption = {
+  id: string;
+  tipo: string;
+  valor: string;
+  ativo: boolean;
+  validado: boolean;
+};
 export function CatalogSettings() {
   const { notify, confirmAction } = useActionDialog();
-  const [options, setOptions] = useState<Option[]>([]),
+  const [options, setOptions] = useState<CatalogOption[]>([]),
     [type, setType] = useState('setor'),
     [value, setValue] = useState(''),
     [busy, setBusy] = useState(false),
     [page, setPage] = useState(1);
   const load = useCallback(async () => {
     const r = await supabase.from('catalogo_opcoes').select('*').order('tipo').order('valor');
-    if (r.error) notify(r.error.message);
+    if (r.error) notify(userMessage(r.error));
     else setOptions(r.data || []);
   }, [notify]);
   useEffect(() => {
     void load();
   }, [load]);
-  const save = async (o: Omit<Option, 'id'> & { id: string | null }) => {
+  const save = async (o: Omit<CatalogOption, 'id'> & { id: string | null }) => {
     if (busy) return;
     if (
       !(await confirmAction({
@@ -43,7 +50,7 @@ export function CatalogSettings() {
       setValue('');
       notify('Lista atualizada.', 'success');
     } catch (e) {
-      notify(e instanceof Error ? e.message : String(e));
+      notify(userMessage(e));
     } finally {
       setBusy(false);
     }
@@ -53,21 +60,21 @@ export function CatalogSettings() {
     { label: string; singular: string; field: string; description: string; example: string }
   > = {
     setor: {
-      label: 'Editar setores',
+      label: 'Setores',
       singular: 'setor',
       field: 'Novo setor',
       description: 'Onde o material será utilizado. O setor identifica o destino de uma retirada.',
       example: 'Sala de vacina',
     },
     categoria: {
-      label: 'Editar categorias',
+      label: 'Categorias',
       singular: 'categoria',
       field: 'Nova categoria',
       description: 'Agrupa materiais semelhantes para facilitar a busca e os relatórios.',
       example: 'Curativo',
     },
     unidade: {
-      label: 'Editar unidades',
+      label: 'Unidades',
       singular: 'unidade',
       field: 'Nova unidade',
       description:
@@ -77,12 +84,16 @@ export function CatalogSettings() {
   };
   const selected = lists[type];
   const selectedOptions = options.filter((option) => option.tipo === type);
-  const catalogPageSize = usePageSize(4, 2);
+  const catalogPageSize = usePageSize();
   const pages = Math.max(1, Math.ceil(selectedOptions.length / catalogPageSize));
   const currentPage = Math.min(page, pages);
   return (
     <section className="panel catalog-settings" aria-label="Opções de cadastro">
-      <div className="desk-filters catalog-tabs" aria-label="Escolher lista de cadastro">
+      <div
+        className="desk-filters catalog-tabs"
+        role="group"
+        aria-label="Escolher lista de cadastro"
+      >
         {Object.entries(lists).map(([key, list]) => (
           <button
             key={key}
@@ -140,7 +151,7 @@ export function CatalogSettings() {
         </span>
       </div>
       {!selectedOptions.length && (
-        <p className="help-text">
+        <p className="empty-state">
           Nenhuma opção cadastrada. Use o campo acima para adicionar a primeira.
         </p>
       )}
@@ -191,8 +202,8 @@ export function CatalogSettings() {
     </section>
   );
 }
-export function CatalogDatalists() {
-  const [options, setOptions] = useState<Option[]>([]);
+export function CatalogDatalists({ onLoad }: { onLoad?: (options: CatalogOption[]) => void }) {
+  const [options, setOptions] = useState<CatalogOption[]>([]);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -202,7 +213,10 @@ export function CatalogDatalists() {
         const r = await supabase.from('catalogo_opcoes').select('*').eq('ativo', true);
         if (!active) return;
         setFailed(Boolean(r.error));
-        if (!r.error) setOptions(r.data || []);
+        if (!r.error) {
+          setOptions(r.data || []);
+          onLoad?.(r.data || []);
+        }
       } catch {
         if (active) setFailed(true);
       }
@@ -213,7 +227,7 @@ export function CatalogDatalists() {
       active = false;
       clearInterval(timer);
     };
-  }, [retry]);
+  }, [retry, onLoad]);
   return (
     <>
       {failed && (

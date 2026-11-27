@@ -1,3 +1,9 @@
+import { ActionsPage } from './features/actions/ActionsPage';
+import type { ActionSeed } from './features/actions/ActionsPage';
+import { InitialCountForm } from './features/operations/InitialCountForm';
+import { movementsInPeriod } from './domain/monitoring';
+import type { MonitoringPeriod } from './domain/monitoring';
+import { userMessage } from './lib/userMessage';
 import { withReadTimeout } from './lib/withReadTimeout';
 import { lotExpiring, lotStatus, todayInFortaleza } from './domain/dates';
 import { usePageSize } from './lib/usePageSize';
@@ -9,6 +15,7 @@ import { UsageTour } from './components/UsageTour';
 import { movementLabels } from './domain/movementLabels';
 import conectaSaudeLogo from './assets/logo.png';
 import { SearchableSelect } from './components/SearchableSelect';
+import type { CatalogOption } from './features/admin/CatalogSettings';
 import { CatalogDatalists, CatalogSettings } from './features/admin/CatalogSettings';
 import { AccountSecurity } from './features/admin/AccountSecurity';
 import { OperationsPage } from './features/operations/OperationsPage';
@@ -31,6 +38,7 @@ import {
   History,
   MoreHorizontal,
   RefreshCw,
+  RotateCcw,
   UserRound,
   ChevronRight,
   ClipboardList,
@@ -63,7 +71,8 @@ type Page =
   | 'Demonstração de alertas'
   | 'Configurações'
   | 'Reposições'
-  | 'Guia de uso';
+  | 'Guia de uso'
+  | 'Ações';
 const MENU: [Page, typeof LayoutDashboard][] = [
   ['Início', Home],
   ['Materiais', Package],
@@ -73,8 +82,6 @@ const MENU: [Page, typeof LayoutDashboard][] = [
   ['Configurações', Settings],
   ['Guia de uso', BookOpen],
 ];
-const errorMessage = (error: unknown) =>
-  error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
 function App() {
   // Acesso, navegação e dados carregados.
   const [session, setSession] = useState<boolean | null>(null);
@@ -114,6 +121,10 @@ function App() {
   const [edit, setEdit] = useState<Item | null>(null);
   // Campos dos formulários de material e movimentação.
   const [nome, setNome] = useState('');
+  const [newCode, setNewCode] = useState('');
+  const [catalogOptions, setCatalogOptions] = useState<CatalogOption[]>([]);
+  const [customCategory, setCustomCategory] = useState(false);
+  const [customUnit, setCustomUnit] = useState(false);
   const [categoria, setCategoria] = useState('Proteção individual');
   const [unidade, setUnidade] = useState('caixas');
   const [minimo, setMinimo] = useState(5);
@@ -130,9 +141,6 @@ function App() {
   const [movementDocument, setMovementDocument] = useState('');
   const [authorNames, setAuthorNames] = useState<Record<string, string>>({});
   const [expiryWindow, setExpiryWindow] = useState(30);
-  const [movementSeries, setMovementSeries] = useState<
-    { mes: string; entradas: number; saidas: number }[] | null
-  >(null);
   const [observacao, setObservacao] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -144,6 +152,11 @@ function App() {
     end: '',
     type: '',
     sector: '',
+  });
+  const [actionSeed, setActionSeed] = useState<ActionSeed>();
+  const [monitoringPeriod, setMonitoringPeriod] = useState<MonitoringPeriod>(() => {
+    const today = todayInFortaleza();
+    return { start: today.slice(0, 8) + '01', end: today };
   });
   const [replenishmentVersion, setReplenishmentVersion] = useState(0);
   const [replenishmentSeed, setReplenishmentSeed] = useState<
@@ -194,7 +207,7 @@ function App() {
     try {
       const current = JSON.stringify(
         modal === 'produto'
-          ? [nome, categoria, unidade, minimumUnknown ? null : minimo]
+          ? [nome, categoria, unidade, minimumUnknown ? null : minimo, newCode]
           : [
               itemId,
               tipo,
@@ -283,14 +296,13 @@ function App() {
     const generation = ++refreshGeneration.current;
     setLoading(true);
     try {
-      const [a, b, c, authors, settings, summary, receipts] = await withReadTimeout(
+      const [a, b, c, authors, settings, receipts] = await withReadTimeout(
         Promise.all([
           inventory.listItems(),
           inventory.listMovements(),
           inventory.listLots(),
           supabase.rpc('listar_responsaveis'),
           alertsService.settings(),
-          inventory.summary(),
           supabase.rpc('materiais_com_entrada'),
         ]),
       );
@@ -301,7 +313,6 @@ function App() {
       setItems(a.data || []);
       setMovements(b.data || []);
       setLots(c.data || []);
-      setMovementSeries(summary.data?.series ?? null);
       setMaterialsWithReceipts(Array.isArray(receipts.data) ? new Set(receipts.data) : undefined);
       if (authors.data)
         setAuthorNames(
@@ -320,7 +331,7 @@ function App() {
     } catch (e) {
       if (generation !== refreshGeneration.current) return;
       setLoadFailed(true);
-      notify('Falha ao carregar: ' + errorMessage(e));
+      notify('Falha ao carregar: ' + userMessage(e));
     } finally {
       if (generation === refreshGeneration.current) setLoading(false);
     }
@@ -370,9 +381,9 @@ function App() {
         if (!active) return;
         if (error) throw error;
         if (data) setProfile(data);
-        else setProfileError('Seu perfil ainda não está disponível.');
+        else setProfileError('Seu acesso ainda não está disponível.');
       } catch {
-        if (active) setProfileError('Não foi possível carregar seu perfil.');
+        if (active) setProfileError('Não foi possível carregar os dados da sua conta.');
       }
     })();
     return () => {
@@ -408,31 +419,42 @@ function App() {
       usableBalance.set(lot.insumo_id, (usableBalance.get(lot.insumo_id) ?? 0) + lot.saldo);
     }
   }
+  const periodMovements = movementsInPeriod(movements, monitoringPeriod);
   const searchingLots = page === 'Materiais' && materialsView === 'lots';
   const filtered = active.filter(
     (i) =>
       normalize(i.nome + ' ' + i.categoria).includes(normalize(search.trim())) &&
       (filter === 'Todos' ||
-        (filter === 'Prioridades'
-          ? [
-              'Crítico',
-              'Zerado',
-              'Aguardando primeira entrada',
-              'Sem saldo para retirada',
-            ].includes(
-              getUsableStockStatus(
-                i,
-                usableBalance.get(i.id) ?? 0,
-                materialsWithReceipts?.has(i.id),
-              ),
-            )
-          : getUsableStockStatus(
-              i,
-              usableBalance.get(i.id) ?? 0,
-              materialsWithReceipts?.has(i.id),
-            ) === filter)),
+        (filter === 'Sem mínimo'
+          ? i.estoque_minimo === null
+          : filter === 'Indisponíveis'
+            ? ['Zerado', 'Aguardando primeira entrada', 'Sem saldo para retirada'].includes(
+                getUsableStockStatus(
+                  i,
+                  usableBalance.get(i.id) ?? 0,
+                  materialsWithReceipts?.has(i.id),
+                ),
+              )
+            : filter === 'Prioridades'
+              ? [
+                  'Crítico',
+                  'Zerado',
+                  'Aguardando primeira entrada',
+                  'Sem saldo para retirada',
+                ].includes(
+                  getUsableStockStatus(
+                    i,
+                    usableBalance.get(i.id) ?? 0,
+                    materialsWithReceipts?.has(i.id),
+                  ),
+                )
+              : getUsableStockStatus(
+                  i,
+                  usableBalance.get(i.id) ?? 0,
+                  materialsWithReceipts?.has(i.id),
+                ) === filter)),
   );
-  const tablePageSize = usePageSize(5, 1);
+  const tablePageSize = usePageSize();
   const totalPages = Math.max(1, Math.ceil(filtered.length / tablePageSize));
   const currentListPage = Math.min(listPage, totalPages);
   const historyItem = items.find((item) => item.id === historyItemId);
@@ -485,6 +507,8 @@ function App() {
   // Abertura de formulários e operações iniciadas pelo usuário.
   const openItem = (i?: Item) => {
     setEdit(i || null);
+    setCustomCategory(false);
+    setCustomUnit(false);
     setNome(i?.nome || '');
     setCategoria(i?.categoria || 'Proteção individual');
     setUnidade(i?.unidade || 'caixas');
@@ -495,8 +519,9 @@ function App() {
       i?.categoria || 'Proteção individual',
       i?.unidade || 'caixas',
       i ? i.estoque_minimo : 5,
-      false,
+      '',
     ]);
+    setNewCode('');
     setModal('produto');
   };
   const openMovement = (type: 'entrada' | 'saida', materialId = '', request?: typeof receipt) => {
@@ -567,8 +592,8 @@ function App() {
       };
       const { data, error } = edit
         ? await inventory.editItem(edit.id, payload)
-        : await inventory.createItem(payload, true);
-      if (error) notify('Não foi possível salvar: ' + error.message);
+        : await inventory.createItem(payload, true, newCode);
+      if (error) notify('Não foi possível salvar: ' + userMessage(error));
       else {
         setModal(null);
         notify(
@@ -589,7 +614,7 @@ function App() {
           setMaterialDetails({ id: data.id, section: 'resumo', initialCount: true });
       }
     } catch (e) {
-      notify('Não foi possível salvar: ' + errorMessage(e));
+      notify('Não foi possível salvar: ' + userMessage(e));
     } finally {
       setSaving(false);
       actionLock.current = false;
@@ -608,14 +633,14 @@ function App() {
       if (!confirmed) return;
       setSaving(true);
       const { error } = await inventory.deactivate(item.id);
-      if (error) notify('Não foi possível desativar: ' + error.message);
+      if (error) notify('Não foi possível desativar: ' + userMessage(error));
       else {
         setMaterialDetails(null);
         notify(`O material “${item.nome}” foi desativado. O histórico foi preservado.`, 'success');
         void refresh();
       }
     } catch (e) {
-      notify('Não foi possível desativar: ' + errorMessage(e));
+      notify('Não foi possível desativar: ' + userMessage(e));
     } finally {
       setSaving(false);
       actionLock.current = false;
@@ -670,7 +695,7 @@ function App() {
             }
           : undefined,
       });
-      if (error) notify('Movimentação não concluída: ' + error.message);
+      if (error) notify('Movimentação não concluída: ' + userMessage(error));
       else {
         setModal(null);
         setPendingId(null);
@@ -682,7 +707,7 @@ function App() {
         void refresh();
       }
     } catch (e) {
-      notify('Não foi possível registrar: ' + errorMessage(e));
+      notify('Não foi possível registrar: ' + userMessage(e));
     } finally {
       setSaving(false);
       actionLock.current = false;
@@ -703,10 +728,10 @@ function App() {
       )
         return;
       const { error } = await supabase.auth.signOut();
-      if (error) notify('Não foi possível sair da conta: ' + error.message);
+      if (error) notify('Não foi possível sair da conta: ' + userMessage(error));
       else notify('Você saiu da conta com segurança.', 'success');
     } catch (e) {
-      notify('Não foi possível sair da conta: ' + errorMessage(e));
+      notify('Não foi possível sair da conta: ' + userMessage(e));
     } finally {
       actionLock.current = false;
     }
@@ -722,6 +747,7 @@ function App() {
     Configurações: '',
     Reposições: '',
     'Guia de uso': 'Consulte as orientações de cada tarefa.',
+    Ações: 'Acompanhe providências, responsáveis e prazos do estoque.',
   };
   // Estados de configuração e acesso anteriores à interface principal.
   if (!isConfigured)
@@ -804,7 +830,7 @@ function App() {
   const displayName = profileName && !profileName.includes('@') ? profileName : 'Minha conta';
   return (
     <div inert={tourOpen} className={'shell' + (page === 'Início' ? ' home-page' : '')}>
-      <CatalogDatalists />
+      <CatalogDatalists onLoad={setCatalogOptions} />
       <a className="skip-link" href="#main-content">
         Ir para o conteúdo
       </a>
@@ -959,9 +985,12 @@ function App() {
               event.currentTarget.open = false;
             }}
           >
-            <summary className="primary">
+            <summary className="primary" aria-label="Registrar movimentação">
               <Plus size={19} aria-hidden="true" />
-              Registrar movimentação
+              <span className="movement-label-full">Registrar movimentação</span>
+              <span className="movement-label-compact" aria-hidden="true">
+                Movimentar
+              </span>
             </summary>
             <div className="movement-menu-options">
               {(['entrada', 'saida'] as const).map((type) => (
@@ -987,7 +1016,15 @@ function App() {
           </details>
         </header>
         <div className="content" aria-busy={loading}>
-          <div className={page === 'Início' ? 'visually-hidden' : 'heading'}>
+          <div
+            className={
+              page === 'Início'
+                ? 'visually-hidden'
+                : page === 'Reposições'
+                  ? 'heading replenishments-heading'
+                  : 'heading'
+            }
+          >
             <div>
               <h1 ref={headingRef} tabIndex={-1}>
                 {page}
@@ -1168,15 +1205,64 @@ function App() {
           </div>
           {page === 'Início' && (
             <StockWorkspace
+              quickActions={
+                <div className="home-stock-actions" aria-labelledby="home-stock-actions-title">
+                  <div className="home-stock-actions-copy">
+                    <h2 id="home-stock-actions-title">Visão geral do estoque</h2>
+                    <p className="help-text">
+                      Consulte as pendências e registre entradas e retiradas.
+                    </p>
+                  </div>
+                  <div className="home-stock-actions-buttons">
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={loading || active.length === 0}
+                      onClick={() => openMovement('entrada')}
+                    >
+                      Receber material
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={loading || active.length === 0}
+                      onClick={() => openMovement('saida')}
+                    >
+                      Retirar material
+                    </button>
+                  </div>
+                  {!loading && active.length === 0 && (
+                    <p className="help-text">
+                      Peça ao responsável pelo estoque para cadastrar o material antes de registrar
+                      uma entrega.
+                    </p>
+                  )}
+                </div>
+              }
               items={active}
               movements={movements}
               usableBalance={usableBalance}
               materialsWithReceipts={materialsWithReceipts}
               loading={loading}
               expiryWindow={expiryWindow}
-              movementSeries={movementSeries}
-              expiring={lots.filter((lot) => lotExpiring(lot, today, expiryWindow)).length}
-              expired={lots.filter((l) => l.validade && l.validade < today).length}
+              period={monitoringPeriod}
+              onPeriodChange={setMonitoringPeriod}
+              expiring={
+                lots.filter(
+                  (lot) =>
+                    active.some((item) => item.id === lot.insumo_id) &&
+                    lotExpiring(lot, today, expiryWindow),
+                ).length
+              }
+              expired={
+                lots.filter(
+                  (l) =>
+                    l.saldo > 0 &&
+                    active.some((item) => item.id === l.insumo_id) &&
+                    l.validade &&
+                    l.validade < today,
+                ).length
+              }
               onFilter={(next) => {
                 setSearch('');
                 setFilter(next);
@@ -1201,9 +1287,9 @@ function App() {
                     Ver histórico
                   </button>
                 </div>
-                {movements.length ? (
+                {periodMovements.length ? (
                   <ol className="recent-movements">
-                    {movements.slice(0, 5).map((movement) => {
+                    {periodMovements.slice(0, 5).map((movement) => {
                       const material = items.find((item) => item.id === movement.insumo_id);
                       return (
                         <li key={movement.id}>
@@ -1214,7 +1300,9 @@ function App() {
                                 {movementLabels[movement.tipo]}
                               </span>
                               {' · '}
-                              {new Date(movement.criado_em).toLocaleDateString('pt-BR', {
+                              {new Date(
+                                `${movement.data_movimento || todayInFortaleza(new Date(movement.criado_em))}T12:00:00Z`,
+                              ).toLocaleDateString('pt-BR', {
                                 day: '2-digit',
                                 month: '2-digit',
                                 timeZone: 'America/Fortaleza',
@@ -1265,7 +1353,7 @@ function App() {
               </div>
               {materialsView === 'catalog' && canEdit && (
                 <button type="button" className="secondary" onClick={() => openItem()}>
-                  <Plus size={18} aria-hidden="true" /> Cadastrar tipo de material
+                  <Plus size={18} aria-hidden="true" /> Cadastrar novo material
                 </button>
               )}
             </div>
@@ -1288,42 +1376,40 @@ function App() {
           {page === 'Materiais' && materialsView === 'catalog' && (
             <section className="panel material-page">
               <div className="material-filter-bar">
-                <div
-                  className="desk-filters material-filter-tabs"
-                  aria-label="Filtrar lista de materiais"
-                >
-                  {[
-                    ['Todos', 'Todos'],
-                    ['Zerado', 'Sem estoque'],
-                    ['Crítico', 'Estoque baixo'],
-                  ].map(([value, label]) => (
-                    <button
-                      type="button"
-                      key={value}
-                      aria-pressed={filter === value}
-                      onClick={() => {
-                        setFilter(value);
-                        setListPage(1);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {filter === 'Prioridades' && (
-                  <span className="help-text">Estoque baixo ou sem estoque</span>
-                )}
+                <label className="material-status-filter">
+                  Situação do estoque
+                  <SearchableSelect
+                    aria-label="Filtrar materiais por situação do estoque"
+                    value={filter}
+                    onChange={(event) => {
+                      setFilter(event.target.value);
+                      setListPage(1);
+                    }}
+                  >
+                    <option value="Todos">Todos</option>
+                    <option value="Zerado">Sem estoque</option>
+                    <option value="Crítico">Estoque baixo</option>
+                    <option value="Sem mínimo">Mínimo não definido</option>
+                    <option value="Indisponíveis">Sem estoque disponível</option>
+                    {filter === 'Prioridades' && (
+                      <option value="Prioridades">Estoque baixo ou sem estoque</option>
+                    )}
+                  </SearchableSelect>
+                </label>
                 {(search || filter !== 'Todos') && (
                   <button
-                    className="text-button material-clear"
+                    type="button"
+                    className="secondary material-clear"
                     aria-label="Limpar busca e filtros"
+                    title="Limpar busca e filtros"
                     onClick={() => {
                       setSearch('');
                       setFilter('Todos');
                       setListPage(1);
                     }}
                   >
-                    Limpar
+                    <RotateCcw size={18} aria-hidden="true" />
+                    <span>Limpar filtros</span>
                   </button>
                 )}
               </div>
@@ -1339,7 +1425,7 @@ function App() {
                   active.length
                     ? 'Nenhum material encontrado. Tente outro nome ou limpe os filtros.'
                     : canEdit
-                      ? 'Nenhum material cadastrado. Use “Cadastrar tipo de material” para começar.'
+                      ? 'Nenhum material cadastrado. Use “Cadastrar novo material” para começar.'
                       : 'Nenhum material cadastrado. Peça ao responsável para cadastrar os materiais.'
                 }
               />
@@ -1357,7 +1443,7 @@ function App() {
             <section className="panel">
               <div className="history-filters" role="group" aria-label="Filtrar movimentações">
                 <label>
-                  De{' '}
+                  Data inicial
                   <input
                     type="date"
                     value={historyFilters.start}
@@ -1366,7 +1452,7 @@ function App() {
                   />
                 </label>
                 <label>
-                  Até{' '}
+                  Data final
                   <input
                     type="date"
                     value={historyFilters.end}
@@ -1515,8 +1601,18 @@ function App() {
               )}
             </section>
           )}
+          {page === 'Ações' && (
+            <ActionsPage
+              items={items}
+              profile={profile}
+              seed={actionSeed}
+              onSeedConsumed={() => setActionSeed(undefined)}
+            />
+          )}
           {page === 'Relatórios' && (
             <ReportsPage
+              initialPeriod={monitoringPeriod}
+              onPeriodApplied={setMonitoringPeriod}
               authorNames={authorNames}
               items={items}
               onInspect={(item) => inspectMaterial(item, 'historico')}
@@ -1595,6 +1691,7 @@ function App() {
             [
               'Relatórios',
               'Reposições',
+              'Ações',
               'Configurações',
               'Guia de uso',
               'Minha conta',
@@ -1642,6 +1739,11 @@ function App() {
           initialLotId={materialDetails.lotId}
           initialAdjustment={materialDetails.initialCount || materialDetails.openAdjustment}
           replenishmentVersion={replenishmentVersion}
+          onInitialCount={() =>
+            setMaterialDetails((current) =>
+              current ? { ...current, initialCount: true } : current,
+            )
+          }
           onRequest={(item) =>
             setReplenishmentSeed({ item: item.id, alert: materialDetails.alertId ?? null })
           }
@@ -1653,14 +1755,20 @@ function App() {
           }}
           onChange={refresh}
           adjustment={
-            <OperationsPage
-              items={items}
-              lots={lots}
-              canEdit={canEdit}
-              onChange={refresh}
-              initialCount={materialDetails.initialCount}
-              adjustmentItem={items.find((item) => item.id === materialDetails.id)!}
-            />
+            materialDetails.initialCount ? (
+              <InitialCountForm
+                item={items.find((item) => item.id === materialDetails.id)!}
+                onChange={refresh}
+              />
+            ) : (
+              <OperationsPage
+                items={items}
+                lots={lots}
+                canEdit={canEdit}
+                onChange={refresh}
+                adjustmentItem={items.find((item) => item.id === materialDetails.id)!}
+              />
+            )
           }
           onClose={() => setMaterialDetails(null)}
           onRemove={remove}
@@ -1686,7 +1794,7 @@ function App() {
               {modal === 'produto'
                 ? edit
                   ? 'Editar material'
-                  : 'Cadastrar tipo de material'
+                  : 'Cadastrar novo material'
                 : tipo === 'entrada'
                   ? 'Receber materiais'
                   : 'Retirar materiais'}
@@ -1712,6 +1820,17 @@ function App() {
           {modal === 'produto' ? (
             <form onSubmit={saveItem}>
               <fieldset disabled={saving}>
+                {!edit && (
+                  <label>
+                    Código do material (opcional)
+                    <input
+                      maxLength={120}
+                      value={newCode}
+                      onChange={(event) => setNewCode(event.target.value)}
+                      placeholder="Ex.: INS-001"
+                    />
+                  </label>
+                )}
                 <label>
                   Nome do material
                   <input
@@ -1726,23 +1845,82 @@ function App() {
                 </label>
                 <label>
                   Categoria
-                  <input
-                    required
-                    placeholder="Ex.: Proteção individual"
-                    list="catalog-categoria"
-                    value={categoria}
-                    onChange={(e) => setCategoria(e.target.value)}
-                  />
+                  <SearchableSelect
+                    aria-label="Categoria"
+                    value={customCategory ? '__custom__' : categoria}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCustomCategory(value === '__custom__');
+                      setCategoria(value === '__custom__' ? '' : value);
+                    }}
+                  >
+                    {Array.from(
+                      new Set([
+                        ...catalogOptions
+                          .filter((option) => option.tipo === 'categoria')
+                          .map((option) => option.valor),
+                        ...items.map((item) => item.categoria),
+                        ...(categoria && !customCategory ? [categoria] : []),
+                      ]),
+                    )
+                      .filter(Boolean)
+                      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+                      .map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    <option value="__custom__">Digitar outra opção</option>
+                  </SearchableSelect>
+                  {customCategory && (
+                    <input
+                      required
+                      aria-label="Categoria: nova opção"
+                      placeholder="Digite a nova opção"
+                      value={categoria}
+                      onChange={(event) => setCategoria(event.target.value)}
+                    />
+                  )}
                 </label>
                 <div className="form-grid">
                   <label>
                     Unidade de medida
-                    <input
-                      required
-                      list="catalog-unidade"
-                      value={unidade}
-                      onChange={(e) => setUnidade(e.target.value)}
-                    />
+                    <SearchableSelect
+                      aria-label="Unidade de medida"
+                      value={customUnit ? '__custom__' : unidade}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setCustomUnit(value === '__custom__');
+                        setUnidade(value === '__custom__' ? '' : value);
+                      }}
+                    >
+                      {Array.from(
+                        new Set([
+                          ...catalogOptions
+                            .filter((option) => option.tipo === 'unidade')
+                            .map((option) => option.valor),
+                          ...items.map((item) => item.unidade),
+                          ...(unidade && !customUnit ? [unidade] : []),
+                        ]),
+                      )
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+                        .map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                      <option value="__custom__">Digitar outra opção</option>
+                    </SearchableSelect>
+                    {customUnit && (
+                      <input
+                        required
+                        aria-label="Unidade de medida: nova opção"
+                        placeholder="Digite a nova opção"
+                        value={unidade}
+                        onChange={(event) => setUnidade(event.target.value)}
+                      />
+                    )}
                   </label>
                   <label>
                     Quantidade mínima
@@ -1815,7 +1993,7 @@ function App() {
                   <div className="help-text">
                     <p>
                       {canEdit
-                        ? 'Antes de movimentar, configure o lote. Se já há saldo, confira número, validade e quantidade nas embalagens e vincule os lotes ao saldo existente.'
+                        ? 'Antes de receber ou retirar, cadastre os lotes. Confira o número, a validade e a quantidade nas embalagens do material que já está no estoque.'
                         : 'Peça ao responsável pelo estoque para conferir e cadastrar os lotes deste material. Depois disso, você poderá registrar a movimentação.'}
                     </p>
                     {canEdit && (
@@ -1833,7 +2011,9 @@ function App() {
                           }
                         }}
                       >
-                        {selectedItem.saldo > 0 ? 'Conferir e vincular lotes' : 'Configurar lote'}
+                        {selectedItem.saldo > 0
+                          ? 'Cadastrar lotes do estoque existente'
+                          : 'Configurar lote'}
                       </button>
                     )}
                   </div>
@@ -1987,7 +2167,7 @@ function App() {
                   </span>
                 </label>
                 <label>
-                  Data da operação
+                  {tipo === 'entrada' ? 'Data do recebimento' : 'Data da retirada'}
                   <input
                     type="date"
                     required

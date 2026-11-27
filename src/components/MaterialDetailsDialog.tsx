@@ -1,9 +1,10 @@
+import { userMessage } from '../lib/userMessage';
 import { readPages } from '../lib/readPages';
 import { Pagination } from './Pagination';
 import { MIN_PAGE_SIZE } from '../lib/usePageSize';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, ClipboardCheck, Pencil, Plus, X } from 'lucide-react';
 import type { Item, Lot, Movement } from '../domain/types';
 import { getUsableStockStatus } from '../domain/stock';
 import { lotExpiring, lotExpiryLabel, lotStatus, todayInFortaleza } from '../domain/dates';
@@ -58,6 +59,7 @@ export function MaterialDetailsDialog({
   onRequest,
   onMovement,
   onHistory,
+  onInitialCount,
   replenishmentVersion,
 }: {
   item: Item;
@@ -77,17 +79,39 @@ export function MaterialDetailsDialog({
   onRequest?: (item: Item) => void;
   onMovement?: (type: 'entrada' | 'saida') => void;
   onHistory?: (item: Item) => void;
+  onInitialCount?: () => void;
   replenishmentVersion?: number;
 }) {
   const { confirmAction, notify } = useActionDialog();
   const [busy, setBusy] = useState(false);
+  const [editingCode, setEditingCode] = useState(false);
+  const [codeDraft, setCodeDraft] = useState('');
+  const [originalCode, setOriginalCode] = useState<string | null>(null);
+  const codeButton = useRef<HTMLButtonElement>(null);
+  const codeChanged = editingCode && (codeDraft.trim() || null) !== originalCode;
+  const stopCodeEditing = async (restoreFocus = true) => {
+    if (busy) return false;
+    if (
+      codeChanged &&
+      !(await confirmAction({
+        title: 'Descartar a alteração do código?',
+        description: 'O novo código não será salvo.',
+        confirmLabel: 'Descartar',
+        variant: 'danger',
+      }))
+    )
+      return false;
+    setEditingCode(false);
+    if (restoreFocus) requestAnimationFrame(() => codeButton.current?.focus());
+    return true;
+  };
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
     try {
       await action();
     } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
+      notify(userMessage(error));
     } finally {
       setBusy(false);
     }
@@ -115,19 +139,24 @@ export function MaterialDetailsDialog({
   }, [showAdjustment]);
   const leaveAdjustment = async (close: boolean) => {
     if (closeLock.current) return;
-    if (adjustmentRegion.current?.querySelector('[aria-busy="true"]')) {
+    if (busy || adjustmentRegion.current?.querySelector('[aria-busy="true"]')) {
       notify('Aguarde a conclusão da operação antes de sair.');
       return;
     }
     closeLock.current = true;
     try {
       if (
-        showAdjustment &&
-        readAdjustment() !== adjustmentSnapshot.current &&
+        (codeChanged ||
+          (showAdjustment &&
+            !adjustmentRegion.current?.querySelector('[data-initial-count-complete]') &&
+            readAdjustment() !== adjustmentSnapshot.current)) &&
         !(await confirmAction({
-          title: 'Descartar o preenchimento do ajuste?',
-          description:
-            'Os campos preenchidos serão descartados. Operações já confirmadas permanecem no histórico.',
+          title: codeChanged
+            ? 'Descartar a alteração do código?'
+            : 'Descartar o preenchimento do ajuste?',
+          description: codeChanged
+            ? 'O novo código não será salvo.'
+            : 'Os campos preenchidos serão descartados. Operações já confirmadas permanecem no histórico.',
           confirmLabel: 'Descartar preenchimento',
           variant: 'danger',
         }))
@@ -242,8 +271,19 @@ export function MaterialDetailsDialog({
     (total, lot) => total + (lotStatus(lot, today) === 'Disponível' ? lot.saldo : 0),
     0,
   );
+  const unavailableLots = itemLots.filter(
+    (lot) => lot.saldo > 0 && lotStatus(lot, today) !== 'Disponível',
+  );
+  const unavailableQuantity = Math.max(0, item.saldo - availableLotBalance);
+  const hasUnavailable = item.controla_lote && unavailableQuantity > 0;
   const deficit =
     item.estoque_minimo === null ? null : Math.max(0, item.estoque_minimo - availableLotBalance);
+  const canInitialize = Boolean(
+    onInitialCount &&
+    item.saldo === 0 &&
+    !item.validado_em &&
+    !movements.some((movement) => movement.insumo_id === item.id),
+  );
   const status = getUsableStockStatus(item, availableLotBalance, hasReceipt);
   const statusLabel =
     status === 'Zerado'
@@ -254,7 +294,17 @@ export function MaterialDetailsDialog({
           ? 'Estoque adequado'
           : status === 'Sem mínimo'
             ? 'Mínimo não definido'
-            : status;
+            : status === 'Sem saldo para retirada'
+              ? 'Retirada indisponível'
+              : status;
+  const statusTone =
+    status === 'Normal'
+      ? 'normal'
+      : status === 'Crítico'
+        ? 'critico'
+        : status === 'Zerado' || status === 'Sem saldo para retirada'
+          ? 'zerado'
+          : 'indefinido';
   return (
     <dialog
       ref={dialog}
@@ -280,10 +330,83 @@ export function MaterialDetailsDialog({
       <div className="modal-title">
         <div>
           <h2 id="material-details-title">{item.nome}</h2>
-          <p className="help-text">
+          <div className="material-detail-meta">
             <span>{item.categoria}</span>
-            <span>{statusLabel}</span>
-          </p>
+            <span className="material-detail-code">
+              Código: <span>{item.codigo || 'Não informado'}</span>
+              {canEdit && onChange && !showAdjustment && !editingCode && (
+                <button
+                  ref={codeButton}
+                  type="button"
+                  className="text-button material-code-edit"
+                  aria-label="Editar código do material"
+                  disabled={busy}
+                  onClick={() => {
+                    setCodeDraft(item.codigo ?? '');
+                    setOriginalCode(item.codigo ?? null);
+                    setEditingCode(true);
+                  }}
+                >
+                  <Pencil size={14} aria-hidden="true" /> Editar
+                </button>
+              )}
+            </span>
+          </div>
+          {editingCode && !showAdjustment && (
+            <form
+              className="material-code-editor"
+              aria-busy={busy}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!codeChanged) return;
+                void run(async () => {
+                  if (
+                    !(await confirmAction({
+                      title: 'Salvar o código do material?',
+                      description: codeDraft.trim()
+                        ? `O código será ${codeDraft.trim()}.`
+                        : 'O material ficará com o código não informado.',
+                      confirmLabel: 'Salvar código',
+                    }))
+                  )
+                    return;
+                  const result = await supabase.rpc('atualizar_codigo_insumo', {
+                    p_id: item.id,
+                    p_codigo: codeDraft.trim(),
+                    p_anterior: originalCode,
+                  });
+                  if (result.error) throw result.error;
+                  setEditingCode(false);
+                  await onChange?.();
+                  notify('Código do material atualizado.', 'success');
+                  requestAnimationFrame(() => codeButton.current?.focus());
+                });
+              }}
+            >
+              <label>
+                Código do material
+                <input
+                  autoFocus
+                  maxLength={120}
+                  value={codeDraft}
+                  disabled={busy}
+                  onChange={(event) => setCodeDraft(event.target.value)}
+                  placeholder="Ex.: INS-001"
+                />
+              </label>
+              <button className="secondary" disabled={busy || !codeChanged}>
+                {busy ? 'Salvando…' : 'Salvar código'}
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => void stopCodeEditing()}
+              >
+                Cancelar
+              </button>
+            </form>
+          )}
         </div>
         <button
           type="button"
@@ -296,7 +419,11 @@ export function MaterialDetailsDialog({
       </div>
       {!showAdjustment && (
         <>
-          <div className="desk-filters material-detail-tabs" aria-label="Informações do material">
+          <div
+            className="desk-filters material-detail-tabs"
+            role="group"
+            aria-label="Informações do material"
+          >
             {Object.entries(labels).map(([key, label]) => (
               <button
                 type="button"
@@ -310,21 +437,24 @@ export function MaterialDetailsDialog({
           </div>
           {section === 'resumo' && (
             <section aria-label="Resumo do material">
-              <dl className="material-detail-facts">
-                <div>
-                  <dt>Saldo total</dt>
+              <dl className="material-detail-facts material-detail-summary-facts">
+                <div className="material-detail-available">
+                  <dt>Disponível para retirada</dt>
                   <dd>
-                    {item.saldo.toLocaleString('pt-BR')} {item.unidade}
+                    <span className="material-detail-value">
+                      {item.controla_lote
+                        ? availableLotBalance.toLocaleString('pt-BR') + ' ' + item.unidade
+                        : item.saldo === 0
+                          ? '0 ' + item.unidade
+                          : '—'}
+                    </span>
+                    <span className={'tag ' + statusTone}>{statusLabel}</span>
                   </dd>
                 </div>
                 <div>
-                  <dt>Pode retirar agora</dt>
+                  <dt>Total registrado</dt>
                   <dd>
-                    {item.controla_lote
-                      ? availableLotBalance.toLocaleString('pt-BR') + ' ' + item.unidade
-                      : item.saldo === 0
-                        ? '0 ' + item.unidade
-                        : '—'}
+                    {item.saldo.toLocaleString('pt-BR')} {item.unidade}
                   </dd>
                 </div>
                 <div>
@@ -335,24 +465,65 @@ export function MaterialDetailsDialog({
                       : `${item.estoque_minimo} ${item.unidade}`}
                   </dd>
                 </div>
-                <div>
-                  <dt>Código</dt>
-                  <dd>{item.codigo || 'Não informado'}</dd>
-                </div>
               </dl>
-              <p className="material-detail-note">
-                {!item.controla_lote
-                  ? canEdit
-                    ? 'Em Corrigir saldo, vincule os lotes conferidos nas embalagens. Se o saldo estiver zerado, ative o controle por lote para registrar a primeira entrada.'
-                    : 'Peça ao responsável pelo estoque para conferir e cadastrar os lotes deste material.'
-                  : deficit === null
-                    ? 'Defina o estoque mínimo para acompanhar a necessidade de reposição.'
-                    : deficit > 0
-                      ? `Faltam ${deficit} ${item.unidade} para atingir o estoque mínimo.`
-                      : availableLotBalance === item.estoque_minimo
-                        ? 'O saldo chegou ao mínimo definido. Avalie a necessidade de reposição.'
-                        : 'O saldo está acima do mínimo definido.'}
-              </p>
+              {!hasUnavailable && (
+                <p className="material-detail-note">
+                  <span>
+                    {!item.controla_lote
+                      ? canEdit
+                        ? 'Antes de receber ou retirar, cadastre os lotes das embalagens. Use Cadastrar lotes do estoque existente abaixo. Se não há estoque, configure o controle por lote para receber a primeira entrega.'
+                        : 'Peça ao responsável pelo estoque para conferir e cadastrar os lotes deste material.'
+                      : deficit === null
+                        ? 'Defina o estoque mínimo para acompanhar a necessidade de reposição.'
+                        : deficit > 0
+                          ? `Faltam ${deficit} ${item.unidade} para atingir o estoque mínimo.`
+                          : availableLotBalance === item.estoque_minimo
+                            ? 'O saldo chegou ao mínimo definido. Avalie a necessidade de reposição.'
+                            : 'O saldo está acima do mínimo definido.'}
+                  </span>
+                </p>
+              )}
+              {hasUnavailable && (
+                <section className="material-unavailable" aria-labelledby="unavailable-lots-title">
+                  <div className="material-unavailable-heading">
+                    <h3 id="unavailable-lots-title">Lotes indisponíveis</h3>
+                    <span>
+                      {unavailableQuantity.toLocaleString('pt-BR')} {item.unidade}
+                    </span>
+                  </div>
+                  {unavailableLots.length ? (
+                    <ul className="material-unavailable-list">
+                      {unavailableLots.slice(0, 3).map((lot) => (
+                        <li key={lot.id}>
+                          <span>
+                            Lote <strong>{lot.numero}</strong>
+                          </span>
+                          <span>
+                            {lot.saldo.toLocaleString('pt-BR')} {item.unidade}
+                          </span>
+                          <span className="material-unavailable-reason">
+                            {lotStatus(lot, today)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="help-text">
+                      Confira a quantidade registrada e os lotes cadastrados antes de retirar.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="text-button material-unavailable-link"
+                    onClick={() => setSection('lotes')}
+                  >
+                    {unavailableLots.length > 3
+                      ? `Ver todos os ${unavailableLots.length} lotes indisponíveis`
+                      : 'Ver lotes e validades'}
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </section>
+              )}
               {item.validado_em && (
                 <p className="help-text">Contagem conferida em {dateLabel(item.validado_em)}.</p>
               )}
@@ -361,7 +532,7 @@ export function MaterialDetailsDialog({
           {section === 'lotes' && (
             <section aria-label="Lotes do material">
               {item.controla_lote && (
-                <p className="help-text">
+                <p className="help-text material-lot-availability">
                   Disponível para retirada:{' '}
                   <strong>
                     {availableLotBalance.toLocaleString('pt-BR')} {item.unidade}
@@ -370,7 +541,7 @@ export function MaterialDetailsDialog({
               )}
               {itemLots.length ? (
                 <>
-                  <ul className="material-detail-list">
+                  <ul className="material-detail-list material-lot-list">
                     {visibleLots.map((lot) => (
                       <li
                         key={lot.id}
@@ -378,11 +549,13 @@ export function MaterialDetailsDialog({
                         tabIndex={lot.id === initialLotId ? -1 : undefined}
                         aria-current={lot.id === initialLotId ? 'true' : undefined}
                       >
-                        <strong>Lote {lot.numero}</strong>
-                        {lot.id === initialLotId && (
-                          <span className="help-text"> · Lote selecionado</span>
-                        )}
-                        <dl>
+                        <div className="material-lot-heading">
+                          <strong>Lote {lot.numero}</strong>
+                          {lot.id === initialLotId && (
+                            <span className="help-text">Selecionado</span>
+                          )}
+                        </div>
+                        <dl className="material-lot-facts">
                           <div>
                             <dt>Validade</dt>
                             <dd>
@@ -395,7 +568,7 @@ export function MaterialDetailsDialog({
                             </dd>
                           </div>
                           <div>
-                            <dt>Saldo</dt>
+                            <dt>Quantidade</dt>
                             <dd>
                               {lot.saldo} {item.unidade}
                             </dd>
@@ -403,13 +576,22 @@ export function MaterialDetailsDialog({
                           <div>
                             <dt>Situação</dt>
                             <dd>
-                              {lotExpiring(lot, today, expiryWindow) ? (
-                                <span className="tag crítico">A vencer</span>
-                              ) : lot.validade && lot.validade < today && !lot.bloqueado ? (
-                                <span className="tag zerado">Vencido</span>
-                              ) : (
-                                lotStatus(lot, today)
-                              )}
+                              <span
+                                className={
+                                  'tag ' +
+                                  (lotExpiring(lot, today, expiryWindow)
+                                    ? 'critico'
+                                    : ['Vencido', 'Bloqueado'].includes(lotStatus(lot, today))
+                                      ? 'zerado'
+                                      : lotStatus(lot, today) === 'Disponível'
+                                        ? 'normal'
+                                        : 'indefinido')
+                                }
+                              >
+                                {lotExpiring(lot, today, expiryWindow)
+                                  ? 'A vencer'
+                                  : lotStatus(lot, today)}
+                              </span>
                             </dd>
                           </div>
                         </dl>
@@ -510,7 +692,7 @@ export function MaterialDetailsDialog({
             <section aria-label="Reposições do material">
               <dl className="material-detail-facts">
                 <div>
-                  <dt>Saldo total</dt>
+                  <dt>Total registrado</dt>
                   <dd>
                     {item.saldo} {item.unidade}
                   </dd>
@@ -529,11 +711,13 @@ export function MaterialDetailsDialog({
                   <p className="help-text">
                     {usage.coverage === null
                       ? `Sem saídas nos últimos ${usage.days} dias.`
-                      : `Média em ${usage.days} dias: ${usage.daily.toLocaleString('pt-BR')} ${item.unidade}/dia. Cobertura estimada: ${usage.coverage.toLocaleString('pt-BR')} dias.`}
+                      : `Média em ${usage.days} dias: ${usage.daily.toLocaleString('pt-BR')} ${item.unidade}/dia. Estoque estimado para mais ${usage.coverage.toLocaleString('pt-BR')} dias.`}
                   </p>
                 ) : (
                   <p className="help-text" role="status">
-                    {usageLoading ? 'Consultando consumo…' : 'Consumo e cobertura indisponíveis.'}
+                    {usageLoading
+                      ? 'Consultando consumo…'
+                      : 'Consumo e estimativa de duração do estoque indisponíveis.'}
                   </p>
                 ))}
               <h3>Histórico de solicitações</h3>
@@ -593,49 +777,74 @@ export function MaterialDetailsDialog({
       {(showAdjustment ||
         (section === 'resumo' && (canEdit || (item.ativo && onMovement))) ||
         (section === 'reposicao' && onRequest && item.ativo)) && (
-        <div className="material-detail-actions">
-          {!showAdjustment && section === 'resumo' && item.ativo && onMovement && (
-            <>
-              <button type="button" className="primary" onClick={() => onMovement('entrada')}>
-                Receber material
+        <fieldset
+          className="material-detail-actions"
+          disabled={editingCode || busy}
+          aria-label="Ações do material"
+        >
+          <div className="material-detail-stock-actions" role="group" aria-label="Ações de estoque">
+            {!showAdjustment && section === 'resumo' && item.ativo && onMovement && (
+              <>
+                <button type="button" className="primary" onClick={() => onMovement('entrada')}>
+                  <Plus size={18} aria-hidden="true" />
+                  Receber material
+                </button>
+                <button type="button" className="secondary" onClick={() => onMovement('saida')}>
+                  <ArrowUpRight size={18} aria-hidden="true" />
+                  Retirar material
+                </button>
+              </>
+            )}
+            {(showAdjustment || section === 'resumo') && canEdit && item.ativo && adjustment && (
+              <button
+                type="button"
+                className="text-button material-detail-correct"
+                onClick={async () => {
+                  if (!showAdjustment && editingCode && !(await stopCodeEditing(false))) return;
+                  if (showAdjustment) void leaveAdjustment(false);
+                  else {
+                    if (canInitialize) onInitialCount?.();
+                    setShowAdjustment(true);
+                  }
+                }}
+              >
+                <ClipboardCheck size={18} aria-hidden="true" />
+                {showAdjustment
+                  ? 'Voltar aos detalhes'
+                  : canInitialize
+                    ? 'Registrar contagem inicial'
+                    : !item.controla_lote && item.saldo > 0
+                      ? 'Cadastrar lotes do estoque existente'
+                      : 'Corrigir saldo'}
               </button>
-              <button type="button" className="secondary" onClick={() => onMovement('saida')}>
-                Retirar material
+            )}
+          </div>
+          <div
+            className="material-detail-admin-actions"
+            role="group"
+            aria-label="Ações de cadastro"
+          >
+            {!showAdjustment && section === 'resumo' && canEdit && (
+              <button type="button" className="text-button" onClick={() => onEdit(item)}>
+                <Pencil size={17} aria-hidden="true" /> Editar cadastro
               </button>
-            </>
-          )}
-          {(showAdjustment || section === 'resumo') && canEdit && item.ativo && adjustment && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                if (showAdjustment) void leaveAdjustment(false);
-                else setShowAdjustment(true);
-              }}
-            >
-              {showAdjustment ? 'Voltar aos detalhes' : 'Corrigir saldo'}
-            </button>
-          )}
-          {!showAdjustment && section === 'resumo' && canEdit && (
-            <button type="button" className="secondary" onClick={() => onEdit(item)}>
-              <Pencil size={17} aria-hidden="true" /> Editar cadastro
-            </button>
-          )}
-          {!showAdjustment && section === 'resumo' && canEdit && item.ativo && onRemove && (
-            <button
-              type="button"
-              className="secondary danger-button"
-              onClick={() => onRemove(item)}
-            >
-              Desativar material
-            </button>
-          )}
+            )}
+            {!showAdjustment && section === 'resumo' && canEdit && item.ativo && onRemove && (
+              <button
+                type="button"
+                className="text-button material-detail-deactivate"
+                onClick={() => onRemove(item)}
+              >
+                Desativar material
+              </button>
+            )}
+          </div>
           {!showAdjustment && section === 'reposicao' && onRequest && item.ativo && (
-            <button type="button" className="primary" onClick={() => onRequest(item)}>
-              <Plus size={17} aria-hidden="true" /> Solicitar reposição
+            <button type="button" className="secondary" onClick={() => onRequest(item)}>
+              <Plus size={17} aria-hidden="true" /> Registrar pedido de reposição
             </button>
           )}
-        </div>
+        </fieldset>
       )}
     </dialog>
   );

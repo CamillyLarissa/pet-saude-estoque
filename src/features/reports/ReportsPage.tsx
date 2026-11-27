@@ -1,7 +1,9 @@
+import type { MonitoringPeriod } from '../../domain/monitoring';
+import { userMessage } from '../../lib/userMessage';
 import { withReadTimeout } from '../../lib/withReadTimeout';
 import { usePageSize } from '../../lib/usePageSize';
 import { SearchableSelect } from '../../components/SearchableSelect';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { todayInFortaleza } from '../../domain/dates';
 import { supabase } from '../../lib/client';
 import type { Item, Movement } from '../../domain/types';
@@ -13,8 +15,12 @@ export function ReportsPage({
   items,
   onInspect,
   authorNames,
+  initialPeriod,
+  onPeriodApplied,
 }: {
   items: Item[];
+  initialPeriod?: MonitoringPeriod;
+  onPeriodApplied?: (period: MonitoringPeriod) => void;
   authorNames: Readonly<Record<string, string>>;
   onInspect?: (item: Item) => void;
 }) {
@@ -31,17 +37,23 @@ export function ReportsPage({
         .select('valor')
         .eq('tipo', 'setor');
       if (!active) return;
-      if (error) notify('Não foi possível carregar a lista de setores.');
+      if (error)
+        notify(
+          'Não foi possível carregar os setores. Confira sua conexão e abra Relatórios novamente.',
+        );
       else setCatalogSectors((data ?? []).map(({ valor }) => valor));
     })();
     return () => {
       active = false;
     };
   }, [notify]);
+  const mountedPeriod = useRef(initialPeriod);
+  const periodApplied = useRef(onPeriodApplied);
+  periodApplied.current = onPeriodApplied;
   const today = todayInFortaleza();
   const firstDay = today.slice(0, 8) + '01';
-  const [start, setStart] = useState(firstDay),
-    [end, setEnd] = useState(today),
+  const [start, setStart] = useState(initialPeriod?.start ?? firstDay),
+    [end, setEnd] = useState(initialPeriod?.end ?? today),
     [item, setItem] = useState(''),
     [sector, setSector] = useState(''),
     [rows, setRows] = useState<Movement[]>([]),
@@ -52,17 +64,18 @@ export function ReportsPage({
   const currentFilters = JSON.stringify([start, end, item, sector]);
   const filtersChanged = Boolean(applied && appliedFilters !== currentFilters);
   const loadReport = useCallback(
-    async (filters: Parameters<typeof fetchReport>[0]) => {
+    async (filters: Parameters<typeof fetchReport>[0], sharePeriod = false) => {
       setBusy(true);
       try {
         const { start, end, item, sector } = filters;
         setRows(await withReadTimeout(fetchReport(filters)));
+        if (sharePeriod) periodApplied.current?.({ start, end });
         setAppliedFilters(JSON.stringify([start, end, item, sector]));
         setPage(1);
         setChartPage(1);
         setApplied([start, end].map((date) => date.split('-').reverse().join('/')).join(' a '));
       } catch (error) {
-        notify(error instanceof Error ? error.message : String(error));
+        notify(userMessage(error));
       } finally {
         setBusy(false);
       }
@@ -70,7 +83,12 @@ export function ReportsPage({
     [notify],
   );
   useEffect(() => {
-    void loadReport({ start: firstDay, end: today, item: '', sector: '' });
+    void loadReport({
+      start: mountedPeriod.current?.start ?? firstDay,
+      end: mountedPeriod.current?.end ?? today,
+      item: '',
+      sector: '',
+    });
   }, [firstDay, today, loadReport]);
   const exported: (string | number)[][] = [
     [
@@ -95,8 +113,8 @@ export function ReportsPage({
         {
           entrada: 'Recebimento',
           saida: 'Retirada',
-          ajuste_positivo: 'Ajuste positivo',
-          ajuste_negativo: 'Ajuste negativo',
+          ajuste_positivo: 'Correção: aumento do estoque',
+          ajuste_negativo: 'Correção: redução do estoque',
         }[m.tipo],
         m.quantidade,
         i?.unidade || '',
@@ -169,7 +187,7 @@ export function ReportsPage({
       row.total,
     ]),
   ];
-  const reportPageSize = usePageSize(4, 1);
+  const reportPageSize = usePageSize();
   const chartPages = Math.max(1, Math.ceil(chartRows.length / reportPageSize));
   const currentChartPage = Math.min(chartPage, chartPages);
   const pages = Math.max(1, Math.ceil(rows.length / reportPageSize));
@@ -179,17 +197,18 @@ export function ReportsPage({
       <section className="panel">
         <form
           className="report-filters"
+          aria-label="Filtrar relatórios"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!busy) void loadReport({ start, end, item, sector });
+            if (!busy) void loadReport({ start, end, item, sector }, true);
           }}
         >
           <label>
-            Início
+            Data inicial
             <input type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
           </label>
           <label>
-            Fim
+            Data final
             <input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} />
           </label>
           <label>
@@ -232,7 +251,7 @@ export function ReportsPage({
               )
             }
           >
-            Exportar CSV
+            Baixar arquivo CSV
           </button>
           <button
             className="secondary"
@@ -242,13 +261,15 @@ export function ReportsPage({
               try {
                 await exportExcel(exported, matrix);
               } catch {
-                notify('Não foi possível gerar o Excel.');
+                notify(
+                  'Não foi possível gerar a planilha. Consulte o período novamente e tente baixar o arquivo. Se continuar, peça ajuda ao administrador.',
+                );
               } finally {
                 setBusy(false);
               }
             }}
           >
-            Exportar Excel (.xlsx)
+            Baixar planilha Excel
           </button>
         </div>
         <p className="help-text" role="status">
@@ -260,17 +281,20 @@ export function ReportsPage({
                 ? 'Carregando relatório…'
                 : 'Use Consultar período para carregar o relatório.'}
         </p>
+        {applied && !busy && rows.length === 0 && (
+          <p className="empty-state">Nenhuma movimentação no período e nos filtros consultados.</p>
+        )}
         {rows.length > 0 && (
           <div className="table-wrap">
             <table role="table">
               <thead role="rowgroup">
                 <tr role="row">
-                  <th>Data</th>
-                  <th>Material</th>
-                  <th>Tipo</th>
-                  <th>Quantidade</th>
-                  <th>Setor</th>
-                  <th>Documento / motivo</th>
+                  <th scope="col">Data</th>
+                  <th scope="col">Material</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Quantidade</th>
+                  <th scope="col">Setor</th>
+                  <th scope="col">Documento / motivo</th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
@@ -317,7 +341,7 @@ export function ReportsPage({
         )}
         {pages > 1 && <Pagination current={currentPage} total={pages} onChange={setPage} />}
       </section>
-      {applied && (
+      {applied && rows.length > 0 && (
         <section className="panel report-chart" aria-labelledby="report-chart-title">
           <h2 id="report-chart-title">
             {chartDimension === 'material'
@@ -330,8 +354,16 @@ export function ReportsPage({
           </p>
           {chartRows.length ? (
             <>
+              <p className="help-text">
+                Este resumo considera apenas retiradas para uso. Correções de estoque não entram no
+                consumo. Cada unidade de medida é apresentada separadamente.
+              </p>
               <div className="feature-actions">
-                <div className="desk-filters" role="group" aria-label="Agrupar saídas">
+                <div
+                  className="desk-filters filter-options"
+                  role="group"
+                  aria-label="Agrupar saídas"
+                >
                   <button
                     type="button"
                     aria-pressed={chartDimension === 'material'}
@@ -373,30 +405,47 @@ export function ReportsPage({
                 )}
               </div>
               <div className="table-wrap">
-                <table aria-label="Comparação das retiradas">
-                  <thead>
-                    <tr>
+                <table role="table" aria-label="Comparação das retiradas">
+                  <thead role="rowgroup">
+                    <tr role="row">
                       <th scope="col">{chartDimension === 'material' ? 'Material' : 'Setor'}</th>
                       <th scope="col">Quantidade retirada</th>
+                      {chartDimension === 'material' && <th scope="col">Setor que mais retirou</th>}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {chartRows
                       .slice(
                         (currentChartPage - 1) * reportPageSize,
                         currentChartPage * reportPageSize,
                       )
                       .map(([id, row]) => (
-                        <tr key={id}>
-                          <td data-label={chartDimension === 'material' ? 'Material' : 'Setor'}>
+                        <tr role="row" key={id}>
+                          <td
+                            role="cell"
+                            data-label={chartDimension === 'material' ? 'Material' : 'Setor'}
+                          >
                             {row.label}
                           </td>
-                          <td data-label="Quantidade retirada">
+                          <td role="cell" data-label="Quantidade retirada">
                             {row.quantity.toLocaleString('pt-BR')} {selectedUnit}
                             <div className="report-chart-track" aria-hidden="true">
                               <span style={{ width: (row.quantity / chartMax) * 100 + '%' }} />
                             </div>
                           </td>
+                          {chartDimension === 'material' && (
+                            <td role="cell" data-label="Setor que mais retirou">
+                              {(() => {
+                                const material = totals.get(id);
+                                if (!material) return 'Não informado';
+                                const maximum = Math.max(...material.sectors.values());
+                                return [...material.sectors]
+                                  .filter(([, quantity]) => quantity === maximum)
+                                  .map(([sector]) => sector || 'Não informado')
+                                  .join(', ');
+                              })()}
+                            </td>
+                          )}
                         </tr>
                       ))}
                   </tbody>
@@ -405,33 +454,15 @@ export function ReportsPage({
               <Pagination current={currentChartPage} total={chartPages} onChange={setChartPage} />
             </>
           ) : (
-            <p className="muted">Nenhuma saída com unidade de medida disponível no período.</p>
+            <div className="empty-state" role="status">
+              <p>
+                {totals.size
+                  ? 'Há retiradas registradas, mas os dados dos materiais estão indisponíveis. Consulte o período novamente. Se continuar, peça ajuda ao responsável pelo estoque.'
+                  : 'Nenhuma retirada para uso neste período. Para consultar outro intervalo, altere as datas e clique em Consultar período.'}
+              </p>
+            </div>
           )}
         </section>
-      )}
-      {applied && (
-        <details className="panel">
-          <summary>Resumo de consumo por material</summary>
-          <p className="muted">
-            Somente saídas para consumo. Ajustes não entram no consumo e unidades diferentes não são
-            somadas.
-          </p>
-          {Array.from(totals, ([id, row]) => {
-            const max = Math.max(...row.sectors.values());
-            const leading = [...row.sectors]
-              .filter(([, qty]) => qty === max)
-              .map(([name]) => name || 'Não informado');
-            return (
-              <div key={id} className="recipient-row">
-                <strong>{row.material?.nome ?? 'Material indisponível'}</strong>
-                <span>
-                  {row.total} {row.material?.unidade} · Maior retirada: {leading.join(', ')}
-                </span>
-              </div>
-            );
-          })}
-          {!totals.size && <p>Nenhuma saída no período consultado.</p>}
-        </details>
       )}
     </div>
   );

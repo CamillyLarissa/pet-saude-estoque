@@ -1,5 +1,7 @@
+import { userMessage } from '../../lib/userMessage';
 import { usePagedList } from '../../lib/usePageSize';
 import { Pagination } from '../../components/Pagination';
+import { MaterialIcon } from '../../components/MaterialIcon';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -36,6 +38,7 @@ type Props = {
   onChange: () => Promise<void>;
   replenishmentVersion?: number;
   onInspect: (alert: Alert, action?: 'request' | 'material') => void;
+  onAction?: (alert: Alert) => void;
 };
 export function AlertsPage({
   alerts,
@@ -48,6 +51,7 @@ export function AlertsPage({
   replenishmentVersion,
   onChange,
   onInspect,
+  onAction,
   onDemoNavigation,
 }: Props) {
   const { notify, confirmAction } = useActionDialog();
@@ -111,7 +115,7 @@ export function AlertsPage({
       await onChange();
       await load();
     } catch (e) {
-      notify(e instanceof Error ? e.message : String(e));
+      notify(userMessage(e));
     } finally {
       setBusy(false);
     }
@@ -154,12 +158,11 @@ export function AlertsPage({
         (!urgency || urgency === (isExpired(activeLot(a)) ? 'critico' : a.severidade)) &&
         (a.estado === 'resolvido') === (filter === 'resolvidos') &&
         (!subject ||
-          (subject === 'estoque' && (a.tipo === 'baixo' || a.tipo === 'zerado')) ||
+          (subject === 'estoque' &&
+            (a.tipo === 'baixo' || a.tipo === 'zerado' || a.tipo === 'configuracao_lotes')) ||
           (subject === 'validade' && (a.tipo === 'vencido' || a.tipo.startsWith('validade_'))) ||
           (subject === 'reposicao' && a.tipo === 'reposicao')),
     ),
-    3,
-    1,
   );
   const stockAlertMaterials = JSON.stringify(
     [
@@ -216,28 +219,38 @@ export function AlertsPage({
       {mode === 'central' && (
         <section className="alerts-inbox" aria-label="Lista de alertas">
           <div className="alerts-toolbar">
-            <div className="desk-filters" role="group" aria-label="Situação do alerta">
-              {[
-                ['ativos', 'Pendentes'],
-                ['resolvidos', 'Resolvidos'],
-              ].map(([value, label]) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={filter === value}
-                  onClick={() => {
-                    setFilter(value);
-                    visible.pagination.onChange(1);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="alerts-toolbar-heading">
+              <button
+                type="button"
+                className="text-button alerts-guide-toggle"
+                aria-label="Como funcionam os alertas"
+                aria-haspopup="dialog"
+                aria-controls="alerts-guide"
+                onClick={() => alertGuide.current?.showModal()}
+              >
+                <CircleHelp size={18} aria-hidden="true" />
+                <span>Entenda os alertas</span>
+              </button>
             </div>
             <div className="alerts-filter-controls">
               <label className="alerts-urgency-filter">
+                Situação
+                <SearchableSelect
+                  aria-label="Filtrar alertas por situação"
+                  value={filter}
+                  onChange={(event) => {
+                    setFilter(event.target.value);
+                    visible.pagination.onChange(1);
+                  }}
+                >
+                  <option value="ativos">Pendentes</option>
+                  <option value="resolvidos">Resolvidos</option>
+                </SearchableSelect>
+              </label>
+              <label className="alerts-urgency-filter">
                 Assunto
                 <SearchableSelect
+                  aria-label="Filtrar alertas por assunto"
                   value={subject}
                   onChange={(event) => {
                     setSubject(event.target.value);
@@ -253,6 +266,7 @@ export function AlertsPage({
               <label className="alerts-urgency-filter">
                 Urgência
                 <SearchableSelect
+                  aria-label="Filtrar alertas por urgência"
                   value={urgency}
                   onChange={(event) => {
                     setUrgency(event.target.value);
@@ -265,16 +279,6 @@ export function AlertsPage({
                   <option value="info">Informativo</option>
                 </SearchableSelect>
               </label>
-              <button
-                type="button"
-                className="secondary alerts-guide-toggle"
-                aria-haspopup="dialog"
-                aria-controls="alerts-guide"
-                onClick={() => alertGuide.current?.showModal()}
-              >
-                <CircleHelp size={20} aria-hidden="true" />
-                <span>Como funcionam os alertas</span>
-              </button>
             </div>
           </div>
           <dialog
@@ -334,7 +338,9 @@ export function AlertsPage({
                   <tr role="row">
                     <th scope="col">Alerta</th>
                     <th scope="col">Urgência</th>
-                    <th scope="col">Ações</th>
+                    <th scope="col" className="alerts-actions-column">
+                      Ações
+                    </th>
                   </tr>
                 </thead>
                 <tbody role="rowgroup">
@@ -345,9 +351,8 @@ export function AlertsPage({
                     const lotWasExpired = expired || a.tipo === 'vencido';
                     const severity = expired ? 'critico' : a.severidade;
                     const reader = a.reconhecido_por ? authorNames[a.reconhecido_por] : undefined;
-                    const material = expired
-                      ? items.find((item) => item.id === a.insumo_id)
-                      : undefined;
+                    const relatedMaterial = items.find((item) => item.id === a.insumo_id);
+                    const material = expired ? relatedMaterial : undefined;
                     const stockAlert = a.tipo === 'baixo' || a.tipo === 'zerado';
                     const knownRequests =
                       stockAlert &&
@@ -363,9 +368,12 @@ export function AlertsPage({
                     return (
                       <tr role="row" key={a.id}>
                         <td role="cell" data-label="Alerta">
-                          <strong className="alerts-row-title">
-                            {material ? `Lote vencido: ${material.nome}` : a.titulo}
-                          </strong>
+                          <div className="table-identity">
+                            <MaterialIcon name={relatedMaterial?.nome ?? a.titulo} />
+                            <strong className="table-title">
+                              {material ? `Lote vencido: ${material.nome}` : a.titulo}
+                            </strong>
+                          </div>
                           <div className="alerts-row-meta">
                             {listedLot?.validade && (
                               <span className="alerts-meta">
@@ -410,14 +418,21 @@ export function AlertsPage({
                         </td>
                         <td role="cell" data-label="Urgência">
                           <span
-                            className="alerts-status"
+                            className={
+                              'tag ' +
+                              (severity === 'critico'
+                                ? 'zerado'
+                                : severity === 'aviso'
+                                  ? 'critico'
+                                  : 'entrada')
+                            }
                             data-severity={severity}
                             data-state={a.estado}
                           >
                             {severityLabels[severity]}
                           </span>
                         </td>
-                        <td role="cell" data-label="Ações">
+                        <td role="cell" data-label="Ações" className="alerts-actions-column">
                           <div className="alerts-actions">
                             {a.insumo_id && (
                               <button
@@ -441,10 +456,22 @@ export function AlertsPage({
                                   : a.tipo === 'reposicao' || hasRequest
                                     ? 'Acompanhar reposição'
                                     : requestAction
-                                      ? 'Solicitar reposição'
+                                      ? 'Registrar pedido de reposição'
                                       : 'Ver material'}
                               </button>
                             )}
+                            {onAction &&
+                              a.insumo_id &&
+                              !a.demonstracao &&
+                              items.some((item) => item.id === a.insumo_id && item.ativo) && (
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  onClick={() => onAction(a)}
+                                >
+                                  Registrar ação
+                                </button>
+                              )}
                             {a.estado === 'aberto' && (
                               <button
                                 type="button"
@@ -469,7 +496,7 @@ export function AlertsPage({
             </div>
           )}
           {visible.items.length === 0 && (
-            <p className="muted">
+            <p className="empty-state">
               {subject || urgency
                 ? 'Nenhum alerta com esses filtros.'
                 : filter === 'ativos'

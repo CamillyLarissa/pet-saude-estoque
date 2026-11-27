@@ -1,9 +1,11 @@
+import { userMessage } from '../../lib/userMessage';
 import { usePagedList } from '../../lib/usePageSize';
 import { Pagination } from '../../components/Pagination';
+import { MaterialIcon } from '../../components/MaterialIcon';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { AccountSecurity } from './AccountSecurity';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X, UserRound, ShieldCheck, History } from 'lucide-react';
+import { X, UserRound, ShieldCheck, History, Plus } from 'lucide-react';
 import { todayInFortaleza, validReplenishmentDeadline } from '../../domain/dates';
 import type { Item, Profile } from '../../domain/types';
 import { supabase } from '../../lib/client';
@@ -23,6 +25,7 @@ const auditEntities: Record<string, string> = {
   lotes: 'Lote',
   profiles: 'Conta',
   reposicoes: 'Reposição',
+  acoes_estoque: 'Ação de estoque',
   estoque_config: 'Configuração de alertas',
   alerta_destinatarios: 'Destinatário',
   catalogo_opcoes: 'Opção do catálogo',
@@ -32,6 +35,7 @@ const auditActions: Record<string, string> = {
   UPDATE: 'Cadastro atualizado',
   DELETE: 'Cadastro removido',
   conferencia_fisica: 'Contagem conferida',
+  contagem_inicial: 'Contagem inicial registrada',
   bloqueio: 'Bloqueio de lote atualizado',
 };
 const auditFields: Record<string, string> = {
@@ -50,7 +54,7 @@ const auditFields: Record<string, string> = {
   providencia: 'Providência',
   prazo: 'Prazo',
   observacao: 'Observação',
-  papel: 'Perfil',
+  papel: 'Tipo de acesso',
   motivo: 'Motivo',
   valor: 'Valor',
   validado: 'Validado',
@@ -177,7 +181,10 @@ export function ReplenishmentsPage({
       .from('reposicoes')
       .select('*')
       .order('criado_em', { ascending: false });
-    if (r.error) notify('Não foi possível consultar as reposições.');
+    if (r.error)
+      notify(
+        'Não foi possível consultar os pedidos. Confira sua conexão e abra Reposições novamente.',
+      );
     else setRows(r.data || []);
   }, [notify]);
   useEffect(() => {
@@ -191,12 +198,12 @@ export function ReplenishmentsPage({
       await load();
       await onChange();
     } catch (e) {
-      notify(e instanceof Error ? e.message : String(e));
+      notify(userMessage(e));
     } finally {
       setBusy(false);
     }
   };
-  const requests = usePagedList(rows, 5, 5);
+  const requests = usePagedList(rows);
   return (
     <div className={showList ? 'feature-stack' : undefined}>
       {formOpen && (
@@ -211,7 +218,7 @@ export function ReplenishmentsPage({
         >
           <div className="modal-title">
             <div>
-              <h2 id="replenishment-title">Solicitar reposição</h2>
+              <h2 id="replenishment-title">Registrar pedido de reposição</h2>
               <p className="muted">
                 Registre o pedido que a equipe vai fazer. O envio ao almoxarifado é feito pelo canal
                 que a UBS já usa.
@@ -249,17 +256,36 @@ export function ReplenishmentsPage({
                 if (r.error) throw new Error(r.error.message);
                 setAction('');
                 setFormOpen(false);
-                notify('Solicitação de reposição registrada.', 'success');
+                notify(
+                  'Pedido registrado. Envie ao almoxarifado pelo canal utilizado pela UBS.',
+                  'success',
+                );
               });
             }}
           >
             <label>
               Material
-              <input readOnly value={items.find((material) => material.id === item)?.nome ?? ''} />
+              <SearchableSelect
+                required
+                value={item}
+                onChange={(event) => setItem(event.target.value)}
+              >
+                <option value="" disabled>
+                  Selecione o material
+                </option>
+                {items
+                  .filter((material) => material.ativo)
+                  .map((material) => (
+                    <option key={material.id} value={material.id}>
+                      {material.nome} — {material.unidade}
+                    </option>
+                  ))}
+              </SearchableSelect>
             </label>
             <div className="form-grid">
               <label>
-                Quantidade solicitada
+                Quantidade solicitada{' '}
+                {item && `(${items.find((material) => material.id === item)?.unidade ?? ''})`}
                 <input
                   type="number"
                   min={1}
@@ -269,7 +295,7 @@ export function ReplenishmentsPage({
                 />
               </label>
               <label>
-                Prazo
+                Data prevista para receber
                 <input
                   type="date"
                   min={todayInFortaleza()}
@@ -288,7 +314,7 @@ export function ReplenishmentsPage({
               </label>
             </div>
             <label>
-              Providência / ação
+              O que será feito para conseguir o material?
               <textarea
                 required
                 minLength={3}
@@ -325,7 +351,7 @@ export function ReplenishmentsPage({
                 Cancelar
               </button>
               <button className="primary" disabled={busy}>
-                {busy ? 'Salvando…' : 'Registrar solicitação'}
+                {busy ? 'Salvando…' : 'Registrar pedido'}
               </button>
             </div>
           </form>
@@ -333,11 +359,22 @@ export function ReplenishmentsPage({
       )}
       {showList && (
         <section aria-label="Solicitações de reposição">
-          <p className="help-text">
-            {canManage
-              ? 'Envie o pedido pelo canal do almoxarifado. Registre o envio aqui e, quando o material chegar, registre o recebimento.'
-              : 'Você pode acompanhar os pedidos aqui. O responsável pelo estoque ou o administrador marca o pedido como solicitado e registra a entrega.'}
-          </p>
+          <div className="feature-actions replenishments-actions">
+            <p className="help-text replenishments-intro">
+              {canManage
+                ? 'Envie o pedido pelo canal do almoxarifado. Registre o envio aqui e, quando o material chegar, registre o recebimento.'
+                : 'Você pode acompanhar os pedidos aqui. O responsável pelo estoque ou o administrador marca o pedido como solicitado e registra a entrega.'}
+            </p>
+
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || !items.some((material) => material.ativo)}
+              onClick={() => openForm()}
+            >
+              <Plus size={18} aria-hidden="true" /> Registrar pedido de reposição
+            </button>
+          </div>
           {rows.length > 0 ? (
             <div className="table-wrap replenishment-table">
               <table role="table">
@@ -373,17 +410,22 @@ export function ReplenishmentsPage({
                     return (
                       <tr role="row" key={request.id}>
                         <td role="cell" data-label="Material">
-                          {material && onInspect ? (
-                            <button
-                              type="button"
-                              className="material-name-link"
-                              onClick={() => onInspect(material)}
-                            >
-                              {material.nome}
-                            </button>
-                          ) : (
-                            (material?.nome ?? 'Material indisponível')
-                          )}
+                          <div className="table-identity">
+                            <MaterialIcon name={material?.nome ?? 'Material indisponível'} />
+                            {material && onInspect ? (
+                              <button
+                                type="button"
+                                className="material-name-link"
+                                onClick={() => onInspect(material)}
+                              >
+                                {material.nome}
+                              </button>
+                            ) : (
+                              <b className="table-title">
+                                {material?.nome ?? 'Material indisponível'}
+                              </b>
+                            )}
+                          </div>
                           {request.providencia?.trim() && (
                             <div className="help-text">{request.providencia}</div>
                           )}
@@ -403,7 +445,19 @@ export function ReplenishmentsPage({
                           {request.prazo?.split('-').reverse().join('/') || 'Sem prazo'}
                         </td>
                         <td role="cell" data-label="Situação">
-                          <span>{status}</span>
+                          <span
+                            className={`tag ${
+                              overdue
+                                ? 'zerado'
+                                : !pending
+                                  ? 'normal'
+                                  : request.status === 'em_andamento'
+                                    ? 'entrada'
+                                    : 'critico'
+                            }`}
+                          >
+                            {status}
+                          </span>
                           {overdue && (
                             <div className="help-text replenishment-overdue">Prazo vencido</div>
                           )}
@@ -479,7 +533,7 @@ export function ReplenishmentsPage({
               </table>
             </div>
           ) : (
-            <p className="muted">Nenhuma solicitação registrada.</p>
+            <p className="empty-state">Nenhuma solicitação registrada.</p>
           )}
           {requests.pagination.total > 1 && <Pagination {...requests.pagination} />}
         </section>
@@ -518,7 +572,9 @@ export function UsersPage({
       setLoading(false);
       if (events.error || people.error) {
         setFailed(true);
-        notify('Não foi possível carregar as atividades recentes.');
+        notify(
+          'Não foi possível carregar as atividades recentes. Confira sua conexão e abra Minha conta novamente.',
+        );
         return;
       }
       setAudit(events.data || []);
@@ -528,7 +584,7 @@ export function UsersPage({
       cancelled = true;
     };
   }, [profile.papel, notify]);
-  const activity = usePagedList(audit, 4, 2);
+  const activity = usePagedList(audit);
   return (
     <div className="feature-stack account-page">
       <section className="panel account-overview" aria-label="Resumo da conta">
@@ -536,7 +592,6 @@ export function UsersPage({
           <UserRound size={28} />
         </span>
         <div className="account-identity">
-          <span className="help-text">Seu perfil</span>
           <h2>{profile.nome && !profile.nome.includes('@') ? profile.nome : 'Minha conta'}</h2>
           <p>
             {profile.papel === 'admin'
@@ -546,13 +601,15 @@ export function UsersPage({
                 : 'Profissional de saúde'}
           </p>
         </div>
-        <span className="tag ok">{profile.ativo ? 'Acesso ativo' : 'Acesso inativo'}</span>
+        <span className={'tag ' + (profile.ativo ? 'normal' : 'indefinido')}>
+          {profile.ativo ? 'Acesso ativo' : 'Acesso inativo'}
+        </span>
       </section>
       <div className="account-grid">
         <section className="panel account-card" aria-labelledby="account-profile-title">
           <div className="account-card-heading">
             <UserRound size={20} aria-hidden="true" />
-            <h2 id="account-profile-title">Dados do perfil</h2>
+            <h2 id="account-profile-title">Dados da conta</h2>
           </div>
           <p className="muted">Escolha como seu nome aparece no sistema.</p>
           <form
@@ -575,7 +632,9 @@ export function UsersPage({
                 setName(data);
                 notify('Nome atualizado.', 'success');
               } catch {
-                notify('Não foi possível salvar seu nome.');
+                notify(
+                  'Não foi possível salvar seu nome. Confira o preenchimento e a conexão e tente novamente.',
+                );
               } finally {
                 setSavingName(false);
               }
@@ -620,7 +679,7 @@ export function UsersPage({
           {loading && <p role="status">Carregando atividades…</p>}
           {failed && <p role="status">As atividades estão indisponíveis no momento.</p>}
           {!loading && !failed && !audit.length && (
-            <p className="muted">Nenhuma atividade registrada.</p>
+            <p className="empty-state">Nenhuma atividade registrada.</p>
           )}
           <ol className="audit-list">
             {activity.items.map((event) => {

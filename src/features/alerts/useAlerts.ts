@@ -1,3 +1,4 @@
+import { userMessage } from '../../lib/userMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { withReadTimeout } from '../../lib/withReadTimeout';
 import { alertsService } from './service';
@@ -20,12 +21,7 @@ export function useAlerts(enabled: boolean) {
       setAlerts(result.data || []);
       setError('');
     } catch (error) {
-      if (request === generation.current)
-        setError(
-          error && typeof error === 'object' && 'message' in error
-            ? String(error.message)
-            : 'Não foi possível atualizar as notificações.',
-        );
+      if (request === generation.current) setError(userMessage(error));
     }
   }, [enabled]);
   useEffect(() => {

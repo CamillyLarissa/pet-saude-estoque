@@ -81,3 +81,21 @@ Para demonstrar operação sem o site aberto: após configurar o provedor e os s
 - A verificação de segurança somente leitura do projeto já indicava proteção contra senhas vazadas desabilitada e funções SECURITY DEFINER públicas intencionais. Habilitar proteção de senhas no Auth conforme o plano e revisar as funções/grants após implantação; as funções novas validam papel no servidor.
 
 Referências oficiais: [agendamento Supabase](https://supabase.com/docs/guides/functions/schedule-functions), [idempotência Resend](https://resend.com/docs/dashboard/emails/idempotency-keys), [proteção de senhas](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+
+## Alinhamento com a planilha — 27/11/2026
+
+A migração `20261127010000_worksheet_alignment.sql` prepara `acoes_estoque`, o registro de contagem inicial e a avaliação de alertas pela quantidade de lotes disponíveis. O frontend usa essas funções; o código local não comprova que a migração esteja aplicada na instância conectada. Aplicar em homologação e conferir as permissões antes de publicar essa versão.
+
+- Conferir previamente códigos inválidos ou em branco em `insumos.codigo`. A nova restrição aceita códigos nulos ou de 1 a 120 caracteres; foi criada como NOT VALID para não revalidar todo o legado automaticamente.
+- Validar com contas profissional e responsável pelo estoque a criação/atualização de ações, conclusão e bloqueio de edição concorrente. Nenhuma ação altera saldo ou resolve artificialmente uma notificação.
+- Testar contagem inicial com dois lotes, contagem zero, repetição da mesma requisição e rejeição para materiais que já tenham histórico. A contagem deve ser feita fisicamente, não copiada do saldo antigo da planilha.
+- Reavaliar os alertas após a migração (`avaliar_alertas`, por conta autorizada), para atualizar as pendências antigas. Lotes vencidos, bloqueados ou sem validade não compõem a disponibilidade para retirada.
+- As datas do painel e dos relatórios são compartilhadas durante a sessão. Os indicadores de quantidade representam o estoque atual; não são reconstituição histórica de saldo.
+- `src/data/worksheetMaterials.json` contém somente os 26 cadastros de referência (código, nome, categoria, unidade, mínimo e ativação). A referência fica preservada para conferência técnica; a tela de comparação foi retirada da interface por solicitação da equipe. Não importa saldos, movimentações, responsáveis nem lotes.
+- Quantidades permanecem inteiras. O uso de unidades fracionadas ainda não foi definido com a equipe da UBS; introduzir decimais exige uma decisão explícita sobre as unidades e outra migração.
+
+Nenhuma alteração desta implementação aplica migrações, publica o frontend, modifica o banco conectado ou envia e-mails automaticamente. A suíte de integração usa exclusivamente PostgreSQL embarcado com dados de teste.
+
+### Edição direta do código do material
+
+A migração `20261127020000_material_code_edit.sql` permite editar o código pelo cabeçalho do detalhe. Aplicar antes de disponibilizar o botão de salvar no ambiente conectado. A função exige acesso de administrador ou responsável pelo estoque, mantém a unicidade do código e não altera quantidades nem o controle por lote. Se outra pessoa alterar o código durante a edição, a gravação é recusada para permitir nova conferência. O histórico existente registra a alteração.
