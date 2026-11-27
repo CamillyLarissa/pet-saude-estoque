@@ -1504,6 +1504,84 @@ dialog.modal::backdrop {
 }
 
 /* Guided tour is portalled outside the inert application shell. */
+
+.expiry-settings {
+  gap: 12px;
+}
+.expiry-settings legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 400;
+}
+.expiry-settings-fields {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  margin-block: 12px;
+}
+.expiry-settings-field {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: 100%;
+}
+.expiry-settings-field label {
+  display: grid;
+  grid-template-columns: max-content 88px max-content;
+  align-items: center;
+  gap: 8px;
+}
+.expiry-settings-label {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.expiry-settings-field input {
+  width: 88px;
+  min-width: 0;
+}
+.expiry-settings-remove {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+  min-height: 44px;
+}
+.stock-setting-row {
+  display: grid;
+  gap: 8px;
+}
+.stock-setting-row input {
+  max-width: 140px;
+}
+.stock-alert-form > button[type='submit'],
+.stock-alert-form > button.primary {
+  justify-self: start;
+  min-width: 100px;
+}
+.expiry-tutorial {
+  margin-block: 12px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.expiry-tutorial summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+.expiry-tutorial-step {
+  padding-block: 12px;
+}
+.expiry-tutorial-step strong {
+  font-weight: 500;
+}
+.expiry-tutorial-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .usage-tour {
   position: fixed;
   top: 12px;
