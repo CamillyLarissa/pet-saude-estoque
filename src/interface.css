@@ -6,6 +6,8 @@
 @import url('./base.css');
 
 :root {
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: var(--font-body);
   --cs-paper: #f4f7fb;
   --cs-surface: #ffffff;
   --cs-ink: #20334b;
@@ -88,7 +90,7 @@ th {
 }
 
 /* App Shell */
-.shell,
+/* Horizontal previews must not override the application's sidebar shell. */
 .cs-app {
   display: flex;
   flex-direction: column;
@@ -152,8 +154,7 @@ th {
 }
 
 /* Hallmark Nav Tabs */
-.cs-nav,
-.sidebar {
+.cs-nav {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -404,8 +405,7 @@ button.secondary:hover:not(:disabled) {
   line-height: 1.2;
 }
 
-.cs-signout-btn,
-.sidebar-signout {
+.cs-signout-btn {
   border: 1px solid var(--cs-line);
   background: transparent;
   color: var(--cs-muted);
@@ -421,15 +421,13 @@ button.secondary:hover:not(:disabled) {
   transition: all 0.15s ease;
 }
 
-.cs-signout-btn:hover,
-.sidebar-signout:hover {
+.cs-signout-btn:hover {
   background: var(--cs-danger-soft);
   color: var(--cs-danger);
   border-color: #fca5a5;
 }
 
-.cs-mobile-toggle,
-.menu-toggle {
+.cs-mobile-toggle {
   display: none;
   width: 40px;
   height: 40px;
@@ -441,18 +439,12 @@ button.secondary:hover:not(:disabled) {
   cursor: pointer;
 }
 
-.menu-close,
 .cs-mobile-close {
   display: none;
 }
 
-.sidebar-foot {
-  display: none;
-}
-
 /* Hallmark Main Container */
-.cs-main,
-.content {
+.cs-main {
   max-width: 1180px;
   width: 100%;
   margin: 0 auto;
@@ -476,12 +468,15 @@ button.secondary:hover:not(:disabled) {
 }
 
 .heading h1 {
-  font-size: 2rem;
-  font-weight: 700;
+  font-size: 1.5rem;
+  font-weight: 500;
   letter-spacing: -0.035em;
   color: var(--cs-ink);
   margin: 0 0 6px;
   line-height: 1.2;
+}
+.heading h1::after {
+  display: none;
 }
 
 .heading p,
@@ -558,7 +553,7 @@ thead th {
   font-weight: 600;
   color: var(--cs-muted);
   border-bottom: 1px solid var(--cs-line);
-  background: var(--cs-surface);
+  background: var(--soft);
 }
 
 tbody td {

@@ -2735,6 +2735,9 @@ button.header-user:hover {
   border-top: 0;
   margin-top: auto;
 }
+.sidebar-foot > p {
+  color: #dbeafe;
+}
 .sidebar .brand-description strong, .sidebar .nav, .sidebar-signout { color: #FFFFFF; }
 .sidebar .nav-caption { color: #DBEAFE; }
 .sidebar .nav:hover, .sidebar-signout:hover { color: #FFFFFF; background: #ffffff14; }
