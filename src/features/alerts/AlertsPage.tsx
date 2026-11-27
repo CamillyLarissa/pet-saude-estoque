@@ -216,7 +216,11 @@ export function AlertsPage({
       {mode === 'central' && (
         <section className="alerts-inbox" aria-label="Lista de alertas">
           <div className="alerts-toolbar">
-            <div className="desk-filters" role="group" aria-label="Situação do alerta">
+            <div
+              className="desk-filters filter-options"
+              role="group"
+              aria-label="Situação do alerta"
+            >
               {[
                 ['ativos', 'Pendentes'],
                 ['resolvidos', 'Resolvidos'],
@@ -238,6 +242,7 @@ export function AlertsPage({
               <label className="alerts-urgency-filter">
                 Assunto
                 <SearchableSelect
+                  aria-label="Filtrar alertas por assunto"
                   value={subject}
                   onChange={(event) => {
                     setSubject(event.target.value);
@@ -253,6 +258,7 @@ export function AlertsPage({
               <label className="alerts-urgency-filter">
                 Urgência
                 <SearchableSelect
+                  aria-label="Filtrar alertas por urgência"
                   value={urgency}
                   onChange={(event) => {
                     setUrgency(event.target.value);
@@ -469,7 +475,7 @@ export function AlertsPage({
             </div>
           )}
           {visible.items.length === 0 && (
-            <p className="muted">
+            <p className="empty-state">
               {subject || urgency
                 ? 'Nenhum alerta com esses filtros.'
                 : filter === 'ativos'

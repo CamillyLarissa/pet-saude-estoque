@@ -296,7 +296,11 @@ export function MaterialDetailsDialog({
       </div>
       {!showAdjustment && (
         <>
-          <div className="desk-filters material-detail-tabs" aria-label="Informações do material">
+          <div
+            className="desk-filters material-detail-tabs"
+            role="group"
+            aria-label="Informações do material"
+          >
             {Object.entries(labels).map(([key, label]) => (
               <button
                 type="button"

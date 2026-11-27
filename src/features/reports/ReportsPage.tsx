@@ -179,17 +179,18 @@ export function ReportsPage({
       <section className="panel">
         <form
           className="report-filters"
+          aria-label="Filtrar relatórios"
           onSubmit={(e) => {
             e.preventDefault();
             if (!busy) void loadReport({ start, end, item, sector });
           }}
         >
           <label>
-            Início
+            Data inicial
             <input type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
           </label>
           <label>
-            Fim
+            Data final
             <input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} />
           </label>
           <label>
@@ -260,17 +261,20 @@ export function ReportsPage({
                 ? 'Carregando relatório…'
                 : 'Use Consultar período para carregar o relatório.'}
         </p>
+        {applied && !busy && rows.length === 0 && (
+          <p className="empty-state">Nenhuma movimentação no período e nos filtros consultados.</p>
+        )}
         {rows.length > 0 && (
           <div className="table-wrap">
             <table role="table">
               <thead role="rowgroup">
                 <tr role="row">
-                  <th>Data</th>
-                  <th>Material</th>
-                  <th>Tipo</th>
-                  <th>Quantidade</th>
-                  <th>Setor</th>
-                  <th>Documento / motivo</th>
+                  <th scope="col">Data</th>
+                  <th scope="col">Material</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Quantidade</th>
+                  <th scope="col">Setor</th>
+                  <th scope="col">Documento / motivo</th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
@@ -331,7 +335,11 @@ export function ReportsPage({
           {chartRows.length ? (
             <>
               <div className="feature-actions">
-                <div className="desk-filters" role="group" aria-label="Agrupar saídas">
+                <div
+                  className="desk-filters filter-options"
+                  role="group"
+                  aria-label="Agrupar saídas"
+                >
                   <button
                     type="button"
                     aria-pressed={chartDimension === 'material'}
@@ -373,25 +381,28 @@ export function ReportsPage({
                 )}
               </div>
               <div className="table-wrap">
-                <table aria-label="Comparação das retiradas">
-                  <thead>
-                    <tr>
+                <table role="table" aria-label="Comparação das retiradas">
+                  <thead role="rowgroup">
+                    <tr role="row">
                       <th scope="col">{chartDimension === 'material' ? 'Material' : 'Setor'}</th>
                       <th scope="col">Quantidade retirada</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {chartRows
                       .slice(
                         (currentChartPage - 1) * reportPageSize,
                         currentChartPage * reportPageSize,
                       )
                       .map(([id, row]) => (
-                        <tr key={id}>
-                          <td data-label={chartDimension === 'material' ? 'Material' : 'Setor'}>
+                        <tr role="row" key={id}>
+                          <td
+                            role="cell"
+                            data-label={chartDimension === 'material' ? 'Material' : 'Setor'}
+                          >
                             {row.label}
                           </td>
-                          <td data-label="Quantidade retirada">
+                          <td role="cell" data-label="Quantidade retirada">
                             {row.quantity.toLocaleString('pt-BR')} {selectedUnit}
                             <div className="report-chart-track" aria-hidden="true">
                               <span style={{ width: (row.quantity / chartMax) * 100 + '%' }} />

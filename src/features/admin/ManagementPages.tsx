@@ -560,7 +560,9 @@ export function UsersPage({
                 : 'Profissional de saúde'}
           </p>
         </div>
-        <span className="tag ok">{profile.ativo ? 'Acesso ativo' : 'Acesso inativo'}</span>
+        <span className={'tag ' + (profile.ativo ? 'normal' : 'indefinido')}>
+          {profile.ativo ? 'Acesso ativo' : 'Acesso inativo'}
+        </span>
       </section>
       <div className="account-grid">
         <section className="panel account-card" aria-labelledby="account-profile-title">
@@ -634,7 +636,7 @@ export function UsersPage({
           {loading && <p role="status">Carregando atividades…</p>}
           {failed && <p role="status">As atividades estão indisponíveis no momento.</p>}
           {!loading && !failed && !audit.length && (
-            <p className="muted">Nenhuma atividade registrada.</p>
+            <p className="empty-state">Nenhuma atividade registrada.</p>
           )}
           <ol className="audit-list">
             {activity.items.map((event) => {

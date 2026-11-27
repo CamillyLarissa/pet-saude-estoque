@@ -53,21 +53,21 @@ export function CatalogSettings() {
     { label: string; singular: string; field: string; description: string; example: string }
   > = {
     setor: {
-      label: 'Editar setores',
+      label: 'Setores',
       singular: 'setor',
       field: 'Novo setor',
       description: 'Onde o material será utilizado. O setor identifica o destino de uma retirada.',
       example: 'Sala de vacina',
     },
     categoria: {
-      label: 'Editar categorias',
+      label: 'Categorias',
       singular: 'categoria',
       field: 'Nova categoria',
       description: 'Agrupa materiais semelhantes para facilitar a busca e os relatórios.',
       example: 'Curativo',
     },
     unidade: {
-      label: 'Editar unidades',
+      label: 'Unidades',
       singular: 'unidade',
       field: 'Nova unidade',
       description:
@@ -82,7 +82,11 @@ export function CatalogSettings() {
   const currentPage = Math.min(page, pages);
   return (
     <section className="panel catalog-settings" aria-label="Opções de cadastro">
-      <div className="desk-filters catalog-tabs" aria-label="Escolher lista de cadastro">
+      <div
+        className="desk-filters catalog-tabs"
+        role="group"
+        aria-label="Escolher lista de cadastro"
+      >
         {Object.entries(lists).map(([key, list]) => (
           <button
             key={key}
@@ -140,7 +144,7 @@ export function CatalogSettings() {
         </span>
       </div>
       {!selectedOptions.length && (
-        <p className="help-text">
+        <p className="empty-state">
           Nenhuma opção cadastrada. Use o campo acima para adicionar a primeira.
         </p>
       )}

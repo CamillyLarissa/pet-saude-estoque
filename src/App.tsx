@@ -1300,7 +1300,8 @@ function App() {
             <section className="panel material-page">
               <div className="material-filter-bar">
                 <div
-                  className="desk-filters material-filter-tabs"
+                  className="desk-filters filter-options material-filter-tabs"
+                  role="group"
                   aria-label="Filtrar lista de materiais"
                 >
                   {[
@@ -1368,7 +1369,7 @@ function App() {
             <section className="panel">
               <div className="history-filters" role="group" aria-label="Filtrar movimentações">
                 <label>
-                  De{' '}
+                  Data inicial
                   <input
                     type="date"
                     value={historyFilters.start}
@@ -1377,7 +1378,7 @@ function App() {
                   />
                 </label>
                 <label>
-                  Até{' '}
+                  Data final
                   <input
                     type="date"
                     value={historyFilters.end}

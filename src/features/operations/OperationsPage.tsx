@@ -131,7 +131,9 @@ export function OperationsPage({
       {showInactive && canEdit && (
         <section className="panel" aria-labelledby="inactive-materials-title">
           <h2 id="inactive-materials-title">Materiais desativados</h2>
-          {inactive.items.length === 0 && <p className="muted">Nenhum material desativado.</p>}
+          {inactive.items.length === 0 && (
+            <p className="empty-state">Nenhum material desativado.</p>
+          )}
           {inactive.items.map((i) => (
             <div className="recipient-row" key={i.id}>
               <span>{i.nome}</span>
@@ -517,7 +519,11 @@ export function OperationsPage({
           {lots.length > 0 && (
             <>
               <div className="lot-consultation-controls">
-                <div className="desk-filters lot-filters" aria-label="Filtrar lotes">
+                <div
+                  className="desk-filters filter-options lot-filters"
+                  role="group"
+                  aria-label="Filtrar lotes"
+                >
                   {(
                     [
                       ['all', 'Todos'],
@@ -566,6 +572,7 @@ export function OperationsPage({
                     .map((lot) => {
                       const material = items.find((item) => item.id === lot.insumo_id);
                       const status = lotStatus(lot, today);
+                      const expiring = lotExpiring(lot, today, expiryWindow);
                       return (
                         <tr role="row" key={lot.id}>
                           <td role="cell" data-label="Material">
@@ -598,7 +605,20 @@ export function OperationsPage({
                             {lot.saldo} {material?.unidade}
                           </td>
                           <td role="cell" data-label="Situação">
-                            {lotExpiring(lot, today, expiryWindow) ? 'A vencer' : status}
+                            <span
+                              className={
+                                'tag ' +
+                                (status === 'Vencido' || status === 'Bloqueado'
+                                  ? 'zerado'
+                                  : expiring
+                                    ? 'critico'
+                                    : status === 'Disponível'
+                                      ? 'normal'
+                                      : 'indefinido')
+                              }
+                            >
+                              {expiring ? 'A vencer' : status}
+                            </span>
                           </td>
                         </tr>
                       );
