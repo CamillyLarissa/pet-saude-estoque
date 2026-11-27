@@ -864,11 +864,6 @@ function App() {
               </small>
             </span>
           </button>
-          <p>
-            Precisa de acesso ou ajuda?
-            <br />
-            Fale com o responsável da unidade.
-          </p>
           <button
             type="button"
             className="sidebar-signout"
