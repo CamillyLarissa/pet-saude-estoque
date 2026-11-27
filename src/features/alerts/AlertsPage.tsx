@@ -266,14 +266,13 @@ export function AlertsPage({
               </label>
               <button
                 type="button"
-                className="secondary icon-button alerts-guide-toggle"
-                aria-label="Como ler os alertas"
-                title="Como ler os alertas"
+                className="secondary alerts-guide-toggle"
                 aria-haspopup="dialog"
                 aria-controls="alerts-guide"
                 onClick={() => alertGuide.current?.showModal()}
               >
                 <CircleHelp size={20} aria-hidden="true" />
+                <span>Como funcionam os alertas</span>
               </button>
             </div>
           </div>
@@ -284,8 +283,18 @@ export function AlertsPage({
             aria-labelledby="alerts-guide-title"
           >
             <div className="modal-title">
-              <h2 id="alerts-guide-title">Como ler os alertas</h2>
+              <h2 id="alerts-guide-title">Como funcionam os alertas</h2>
             </div>
+            <p className="muted">
+              Use esta lista para identificar o que precisa de atenção e abrir a ação correspondente.
+            </p>
+            <h3>1. Escolha o que deseja acompanhar</h3>
+            <p>
+              Pendentes mostra situações que ainda precisam ser resolvidas. Resolvidos reúne os
+              alertas encerrados. Assunto filtra estoque, vencimentos ou reposições; Urgência filtra
+              a prioridade.
+            </p>
+            <h3>2. Confira a prioridade</h3>
             <dl>
               <dt>Crítico</dt>
               <dd>
@@ -297,7 +306,12 @@ export function AlertsPage({
               <dt>Informativo</dt>
               <dd>Aviso para consulta.</dd>
             </dl>
+            <h3>3. Abra o material, lote ou reposição</h3>
             <p>
+              Use a ação da linha, como Ver validade do lote ou Acompanhar reposição, para consultar
+              a situação e tomar a providência necessária.
+            </p>
+            <p className="notice">
               Marcar como lido registra quem viu o aviso. Ele continua em Pendentes até a situação
               ser resolvida.
             </p>

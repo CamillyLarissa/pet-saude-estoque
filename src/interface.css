@@ -1166,7 +1166,9 @@ dialog.modal::backdrop {
   gap: 12px;
 }
 .alerts-toolbar {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
   margin-bottom: 20px;
 }
 .alerts-toolbar .desk-filters {
@@ -1174,8 +1176,49 @@ dialog.modal::backdrop {
 }
 .alerts-urgency-filter {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 6px;
+}
+.alerts-filter-controls {
+  min-width: 0;
+  gap: 16px;
+}
+.alerts-urgency-filter .select-picker {
+  width: 140px;
+}
+.alerts-guide-toggle {
+  margin-inline-start: auto;
+  min-height: 48px;
+  white-space: normal;
+}
+.alerts-guide h3 {
+  font-size: 1rem;
+  margin-top: 24px;
+}
+.alerts-guide p,
+.alerts-guide dd {
+  line-height: 1.6;
+}
+.alerts-guide dl {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.alerts-guide dt {
+  font-weight: 600;
+}
+.alerts-guide dd {
+  margin: 0;
+}
+@media (max-width: 1200px) {
+  .alerts-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 }
 .alerts-row-title {
   display: block;
