@@ -8,7 +8,7 @@ type Destination =
   | 'Reposições'
   | 'Relatórios'
   | 'Notificações'
-  | 'Usuários'
+  | 'Minha conta'
   | 'Configurações'
   | 'Lotes'
   | 'entrada'
@@ -106,7 +106,7 @@ const lessons: Lesson[] = [
   },
   {
     title: 'Atualizar minha conta',
-    destination: 'Usuários',
+    destination: 'Minha conta',
     steps: [
       'Entre com o e-mail e a senha da sua conta. Dentro do sistema, clique no seu nome na barra lateral.',
       'Em Minha conta, você pode alterar seu nome ou sua senha. Use Sair da conta ao terminar em um computador compartilhado.',
@@ -150,12 +150,12 @@ const lessons: Lesson[] = [
     steps: [
       'Em Opções de cadastro, gerencie setores, categorias e unidades. Valide com a equipe da UBS as opções que ela usa.',
       'Em Alertas, configure a antecedência dos avisos de vencimento e quando avisar sobre reposição pendente.',
-      'Em Configurações avançadas, ajuste o período usado na estimativa de consumo, se necessário. O padrão é 30 dias.',
+      'Em Consumo, ajuste o período usado na estimativa de consumo, se necessário. O padrão é 30 dias.',
     ],
   },
   {
     title: 'Consultar atividades administrativas',
-    destination: 'Usuários',
+    destination: 'Minha conta',
     access: 'admin',
     steps: [
       'Clique no seu nome e abra Atividades recentes para consultar as alterações registradas no sistema.',
@@ -175,7 +175,7 @@ const screenByDestination: Record<Destination, string> = {
   Reposições: 'reposicoes',
   Relatórios: 'relatorios',
   Notificações: 'notificacoes',
-  Usuários: 'conta',
+  'Minha conta': 'conta',
   Configurações: 'configuracoes',
   Lotes: 'lotes',
   entrada: 'receber',
@@ -258,7 +258,7 @@ export function UsageGuide({
                 ? 'Abrir recebimento'
                 : destination === 'saida'
                   ? 'Abrir retirada'
-                  : destination === 'Usuários'
+                  : destination === 'Minha conta'
                     ? 'Abrir Minha conta'
                     : destination === 'Lotes'
                       ? 'Abrir Lotes e validades'

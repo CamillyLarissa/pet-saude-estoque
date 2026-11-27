@@ -704,7 +704,9 @@ textarea {
   color: var(--cs-ink);
   font-size: 0.9375rem;
   font-family: inherit;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 input:focus,
@@ -1124,10 +1126,11 @@ dialog.modal::backdrop {
   outline-color: #ffffff;
 }
 .sidebar-account .user-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 0;
-  background: transparent;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff1f;
   color: inherit;
 }
 .sidebar-account .user-details strong {
@@ -1749,5 +1752,118 @@ dialog.modal::backdrop {
   .bottom-nav button[aria-current='page'] {
     color: var(--cs-blue);
     font-weight: 600;
+  }
+}
+
+/* Account entry and profile workspace */
+.sidebar-account {
+  min-height: 64px;
+  padding: 12px;
+  gap: 12px;
+  text-align: left;
+}
+.sidebar-account .user-details {
+  flex: 1;
+  overflow: hidden;
+}
+.sidebar-account .user-details strong {
+  line-height: 1.4;
+}
+.sidebar-account .user-details small {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: normal;
+}
+.account-chevron {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+.account-page {
+  max-width: 1120px;
+  width: 100%;
+}
+.account-overview {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.account-profile-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+}
+.account-identity {
+  flex: 1;
+  min-width: 0;
+}
+.account-identity h2 {
+  margin: 2px 0 4px;
+  overflow-wrap: anywhere;
+}
+.account-identity p {
+  margin: 0;
+  color: var(--muted);
+}
+.account-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.account-card {
+  min-width: 0;
+}
+.account-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-card-heading svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.account-card-heading h2 {
+  margin: 0;
+}
+.account-card > .muted {
+  margin: 10px 0 24px;
+}
+.account-card .feature-form {
+  max-width: none;
+  width: 100%;
+}
+.account-card .feature-form > button {
+  justify-self: start;
+  margin-top: 8px;
+}
+.account-password-form > .help-text {
+  margin-top: -8px;
+}
+.account-activity .audit-event {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .account-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .account-overview {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .account-overview > .tag {
+    margin-left: 72px;
+  }
+  .account-profile-icon {
+    width: 48px;
+    height: 48px;
+  }
+  .account-identity {
+    flex-basis: calc(100% - 60px);
   }
 }

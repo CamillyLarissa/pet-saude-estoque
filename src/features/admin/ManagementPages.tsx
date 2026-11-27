@@ -3,7 +3,7 @@ import { Pagination } from '../../components/Pagination';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { AccountSecurity } from './AccountSecurity';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, UserRound, ShieldCheck, History } from 'lucide-react';
 import { todayInFortaleza, validReplenishmentDeadline } from '../../domain/dates';
 import type { Item, Profile } from '../../domain/types';
 import { supabase } from '../../lib/client';
@@ -530,60 +530,90 @@ export function UsersPage({
   }, [profile.papel, notify]);
   const activity = usePagedList(audit, 4, 2);
   return (
-    <div className="feature-stack">
-      <section className="panel">
-        <h2>Alterar meu nome</h2>
-        <form
-          className="feature-form"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const trimmedName = name.trim();
-            if (savingName || trimmedName === profile.nome) return;
-            if (trimmedName.length < 2 || trimmedName.includes('@')) {
-              notify('Informe seu nome para exibir na barra lateral.');
-              return;
-            }
-            setSavingName(true);
-            try {
-              const { data, error } = await supabase.rpc('alterar_meu_nome', {
-                p_nome: trimmedName,
-              });
-              if (error) throw error;
-              onNameChange(data);
-              setName(data);
-              notify('Nome atualizado.', 'success');
-            } catch {
-              notify('Não foi possível salvar seu nome.');
-            } finally {
-              setSavingName(false);
-            }
-          }}
-        >
-          <label>
-            Nome exibido na barra lateral
-            <input
-              autoComplete="name"
-              required
-              minLength={2}
-              maxLength={100}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={savingName}
-            />
-          </label>
-          <button className="secondary" disabled={savingName || name.trim() === profile.nome}>
-            {savingName ? 'Salvando…' : 'Salvar nome'}
-          </button>
-        </form>
+    <div className="feature-stack account-page">
+      <section className="panel account-overview" aria-label="Resumo da conta">
+        <span className="account-profile-icon" aria-hidden="true">
+          <UserRound size={28} />
+        </span>
+        <div className="account-identity">
+          <span className="help-text">Seu perfil</span>
+          <h2>{profile.nome && !profile.nome.includes('@') ? profile.nome : 'Minha conta'}</h2>
+          <p>
+            {profile.papel === 'admin'
+              ? 'Administrador'
+              : profile.papel === 'estoquista'
+                ? 'Responsável pelo estoque'
+                : 'Profissional de saúde'}
+          </p>
+        </div>
+        <span className="tag ok">{profile.ativo ? 'Acesso ativo' : 'Acesso inativo'}</span>
       </section>
-      <section className="panel">
-        <AccountSecurity />
-      </section>
+      <div className="account-grid">
+        <section className="panel account-card" aria-labelledby="account-profile-title">
+          <div className="account-card-heading">
+            <UserRound size={20} aria-hidden="true" />
+            <h2 id="account-profile-title">Dados do perfil</h2>
+          </div>
+          <p className="muted">Escolha como seu nome aparece no sistema.</p>
+          <form
+            className="feature-form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const trimmedName = name.trim();
+              if (savingName || trimmedName === profile.nome) return;
+              if (trimmedName.length < 2 || trimmedName.includes('@')) {
+                notify('Informe seu nome para exibir na barra lateral.');
+                return;
+              }
+              setSavingName(true);
+              try {
+                const { data, error } = await supabase.rpc('alterar_meu_nome', {
+                  p_nome: trimmedName,
+                });
+                if (error) throw error;
+                onNameChange(data);
+                setName(data);
+                notify('Nome atualizado.', 'success');
+              } catch {
+                notify('Não foi possível salvar seu nome.');
+              } finally {
+                setSavingName(false);
+              }
+            }}
+          >
+            <label>
+              Nome de exibição
+              <input
+                autoComplete="name"
+                required
+                minLength={2}
+                maxLength={100}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={savingName}
+              />
+            </label>
+            <button className="secondary" disabled={savingName || name.trim() === profile.nome}>
+              {savingName ? 'Salvando…' : 'Salvar nome'}
+            </button>
+          </form>
+        </section>
+        <section className="panel account-card" aria-labelledby="account-security-title">
+          <div className="account-card-heading">
+            <ShieldCheck size={20} aria-hidden="true" />
+            <h2 id="account-security-title">Segurança</h2>
+          </div>
+          <p className="muted">Atualize sua senha para manter o acesso protegido.</p>
+          <AccountSecurity />
+        </section>
+      </div>
       {profile.papel === 'admin' && (
-        <section className="panel">
+        <section className="panel account-activity">
           <div className="panel-title">
             <div>
-              <h2>Atividades recentes</h2>
+              <h2 className="account-card-heading">
+                <History size={20} aria-hidden="true" /> Atividades recentes
+              </h2>
               <p className="muted">Últimos 50 registros de alterações no sistema.</p>
             </div>
           </div>

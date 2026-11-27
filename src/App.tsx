@@ -32,6 +32,7 @@ import {
   MoreHorizontal,
   RefreshCw,
   UserRound,
+  ChevronRight,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -57,7 +58,7 @@ type Page =
   | 'Materiais'
   | 'Movimentações'
   | 'Relatórios'
-  | 'Usuários'
+  | 'Minha conta'
   | 'Notificações'
   | 'Demonstração de alertas'
   | 'Configurações'
@@ -715,7 +716,7 @@ function App() {
     Materiais: 'Busque um material para consultar a quantidade e a situação do estoque.',
     Movimentações: 'Acompanhe o recebimento e a retirada dos materiais da unidade.',
     Relatórios: 'Consulte o resumo dos registros disponíveis no sistema.',
-    Usuários: 'Sua conta, segurança e atividades recentes.',
+    'Minha conta': 'Sua conta, segurança e atividades recentes.',
     Notificações: '',
     'Demonstração de alertas': 'Simule alarmes sem modificar o estoque operacional.',
     Configurações: '',
@@ -842,9 +843,9 @@ function App() {
           <button
             type="button"
             className="sidebar-account"
-            aria-current={page === 'Usuários' ? 'page' : undefined}
-            onClick={() => navigate('Usuários')}
-            aria-label={displayName}
+            aria-current={page === 'Minha conta' ? 'page' : undefined}
+            onClick={() => navigate('Minha conta')}
+            aria-label={`Abrir minha conta: ${displayName}`}
             title="Minha conta"
           >
             <span className="user-avatar" aria-hidden="true">
@@ -860,6 +861,7 @@ function App() {
                     : 'Profissional de saúde'}
               </small>
             </span>
+            <ChevronRight className="account-chevron" size={17} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -988,7 +990,7 @@ function App() {
           <div className={page === 'Início' ? 'visually-hidden' : 'heading'}>
             <div>
               <h1 ref={headingRef} tabIndex={-1}>
-                {page === 'Usuários' ? 'Minha conta' : page}
+                {page}
               </h1>
               {descriptions[page] && <p>{descriptions[page]}</p>}
             </div>
@@ -1536,7 +1538,7 @@ function App() {
               onSeedConsumed={() => setReplenishmentSeed(undefined)}
             />
           )}
-          {page === 'Usuários' && (
+          {page === 'Minha conta' && (
             <UsersPage
               key={profile.id}
               profile={profile}
@@ -1595,7 +1597,7 @@ function App() {
               'Reposições',
               'Configurações',
               'Guia de uso',
-              'Usuários',
+              'Minha conta',
               'Notificações',
               'Demonstração de alertas',
             ].includes(page)

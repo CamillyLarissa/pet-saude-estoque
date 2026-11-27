@@ -51,7 +51,7 @@ const stops = [
     text: 'Escolha período, material ou setor. Consulte os resultados, compare as retiradas e exporte em Excel ou CSV.',
   },
   {
-    page: 'Usuários',
+    page: 'Minha conta',
     target: '.sidebar-account',
     title: 'Gerencie sua conta',
     text: 'Clique no seu nome para atualizar seus dados e sua senha. No celular, seu nome fica no menu Mais.',

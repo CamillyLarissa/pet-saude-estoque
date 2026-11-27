@@ -8,7 +8,7 @@ export function AccountSecurity() {
     [busy, setBusy] = useState(false);
   return (
     <form
-      className="feature-form"
+      className="feature-form account-password-form"
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
@@ -39,23 +39,28 @@ export function AccountSecurity() {
         }
       }}
     >
-      <h3>Definir ou alterar senha</h3>
       <label>
         Nova senha
         <input
           type="password"
           minLength={8}
+          disabled={busy}
           required
           autoComplete="new-password"
+          aria-describedby="account-password-help"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
+      <span id="account-password-help" className="help-text">
+        Use pelo menos 8 caracteres.
+      </span>
       <label>
-        Repita a nova senha
+        Confirme a nova senha
         <input
           type="password"
           minLength={8}
+          disabled={busy}
           required
           autoComplete="new-password"
           value={repeat}
@@ -63,7 +68,7 @@ export function AccountSecurity() {
         />
       </label>
       <button className="secondary" disabled={busy}>
-        Salvar nova senha
+        {busy ? 'Salvando…' : 'Salvar nova senha'}
       </button>
     </form>
   );
