@@ -206,10 +206,10 @@ export function UsageGuide({
 
   return (
     <div className="usage-guide">
-      <section className="panel usage-guide-intro" aria-label="Tutorial interativo">
+      <section className="usage-guide-intro" aria-label="Tutorial interativo">
         <div>
-          <h2>Conheça o estoque passo a passo</h2>
-          <p>O tutorial destaca os principais recursos e acompanha você pelas telas.</p>
+          <h2>Tutorial interativo</h2>
+          <p>Percorra as telas com orientações sobre cada recurso.</p>
         </div>
         <button type="button" className="primary" onClick={onStartTour}>
           Iniciar tutorial
@@ -252,7 +252,9 @@ export function UsageGuide({
                   loading="lazy"
                 />
               </a>
-              <figcaption className="help-text">Tela de exemplo com dados simulados.</figcaption>
+              <figcaption className="help-text">
+                Exemplo com dados simulados. Clique na imagem para ver no tamanho original.
+              </figcaption>
             </figure>
           )}
           {lesson.simulation && <ExpiryTutorial />}

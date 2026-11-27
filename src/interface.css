@@ -1413,6 +1413,15 @@ dialog.modal::backdrop {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.usage-guide h2,
+.usage-guide h3,
+.usage-guide strong,
+.usage-guide button.primary,
+.usage-guide button.secondary {
+  font-weight: 500;
 }
 .usage-guide-intro h2,
 .usage-guide-tasks h2 {
@@ -1441,6 +1450,7 @@ dialog.modal::backdrop {
   background: transparent;
   color: var(--text);
   text-align: left;
+  font-weight: 400;
 }
 .usage-guide-tasks button:hover,
 .usage-guide-tasks button[aria-current='true'] {
@@ -1448,7 +1458,8 @@ dialog.modal::backdrop {
   color: var(--accent);
 }
 .usage-guide-tasks button[aria-current='true'] {
-  font-weight: 600;
+  font-weight: 400;
+  box-shadow: inset 2px 0 var(--accent);
 }
 .usage-guide-lesson {
   min-width: 0;
@@ -1467,7 +1478,9 @@ dialog.modal::backdrop {
   margin: 24px 0;
 }
 .usage-guide-screenshot img {
-  width: 100%;
+  display: block;
+  width: auto;
+  max-width: 100%;
   height: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
