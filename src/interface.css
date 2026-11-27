@@ -1504,7 +1504,10 @@ dialog.modal::backdrop {
 }
 
 /* Guided tour is portalled outside the inert application shell. */
-
+.heading .guide-tour-start {
+  background: transparent;
+  font-weight: 400;
+}
 .expiry-settings {
   gap: 12px;
 }

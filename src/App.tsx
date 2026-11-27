@@ -999,7 +999,7 @@ function App() {
             {page === 'Guia de uso' && (
               <button
                 type="button"
-                className="primary"
+                className="secondary guide-tour-start"
                 onClick={() => {
                   navigate('Início', false);
                   setTourOpen(true);
