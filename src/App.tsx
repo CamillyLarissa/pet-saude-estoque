@@ -1514,7 +1514,11 @@ function App() {
             </section>
           )}
           {page === 'Relatórios' && (
-            <ReportsPage items={items} onInspect={(item) => inspectMaterial(item, 'historico')} />
+            <ReportsPage
+              authorNames={authorNames}
+              items={items}
+              onInspect={(item) => inspectMaterial(item, 'historico')}
+            />
           )}
           {(page === 'Reposições' || materialDetails || replenishmentSeed) && (
             <ReplenishmentsPage

@@ -12,8 +12,10 @@ import { exportExcel, fetchReport, saveFile, toCSV } from './service';
 export function ReportsPage({
   items,
   onInspect,
+  authorNames,
 }: {
   items: Item[];
+  authorNames: Readonly<Record<string, string>>;
   onInspect?: (item: Item) => void;
 }) {
   const { notify } = useActionDialog();
@@ -81,20 +83,27 @@ export function ReportsPage({
       'Setor',
       'Documento / motivo',
       'Observação',
+      'Responsável',
       'Responsável (ID)',
     ],
     ...rows.map((m) => {
       const i = items.find((i) => i.id === m.insumo_id);
       return [
-        m.data_movimento || m.criado_em,
+        (m.data_movimento || m.criado_em.slice(0, 10)).split('-').reverse().join('/'),
         i?.nome || m.insumo_id,
         i?.codigo || '',
-        m.tipo,
+        {
+          entrada: 'Recebimento',
+          saida: 'Retirada',
+          ajuste_positivo: 'Ajuste positivo',
+          ajuste_negativo: 'Ajuste negativo',
+        }[m.tipo],
         m.quantidade,
         i?.unidade || '',
         m.setor,
         m.documento || '',
         m.observacao,
+        m.usuario_id ? authorNames[m.usuario_id] || 'Profissional não identificado' : 'Sistema',
         m.usuario_id || '',
       ];
     }),
@@ -270,7 +279,10 @@ export function ReportsPage({
                   .map((r) => (
                     <tr role="row" key={r.id}>
                       <td role="cell" data-label="Data">
-                        {r.data_movimento || r.criado_em.slice(0, 10)}
+                        {(r.data_movimento || r.criado_em.slice(0, 10))
+                          .split('-')
+                          .reverse()
+                          .join('/')}
                       </td>
                       <td role="cell" data-label="Material">
                         {onInspect && items.find((i) => i.id === r.insumo_id) ? (
