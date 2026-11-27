@@ -1197,20 +1197,23 @@ dialog.modal::backdrop {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 20px;
+  align-items: end;
   margin-bottom: 20px;
 }
 .alerts-toolbar .desk-filters {
   margin-bottom: 0;
 }
 .alerts-urgency-filter {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
+  display: grid;
+  align-items: start;
+  font-size: 0.8125rem;
+  color: var(--muted);
   gap: 6px;
 }
 .alerts-filter-controls {
   min-width: 0;
   gap: 16px;
+  align-items: end;
 }
 .alerts-urgency-filter .select-picker {
   width: 140px;
@@ -1259,7 +1262,76 @@ dialog.modal::backdrop {
   font-size: 0.875rem;
 }
 .alerts-history {
-  margin-top: 8px;
+  margin: 0;
+}
+.alerts-row-meta {
+  gap: 8px 16px;
+  align-items: center;
+}
+.alerts-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.alerts-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.alerts-state[data-state='aberto']::before {
+  background: var(--accent);
+}
+.alerts-history summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  list-style: none;
+}
+.alerts-history summary::-webkit-details-marker {
+  display: none;
+}
+.alerts-history summary::before {
+  content: '+';
+  font-size: 1rem;
+}
+.alerts-history[open] summary::before {
+  content: '−';
+}
+.alerts-history summary:hover {
+  background: var(--soft);
+}
+.alerts-history[open] {
+  flex-basis: 100%;
+}
+.alerts-history[open] > :not(summary) {
+  margin: 8px 0;
+  padding-inline: 8px;
+}
+.alerts-status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  background: var(--soft);
+  color: var(--accent);
+}
+.alerts-status[data-severity='critico'] {
+  background: var(--cs-danger-soft);
+  color: var(--danger);
+}
+.alerts-status[data-severity='aviso'] {
+  background: var(--cs-orange-soft);
+  color: var(--warning);
 }
 .settings-layout {
   display: grid;
