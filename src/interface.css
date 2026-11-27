@@ -1089,7 +1089,35 @@ dialog.modal::backdrop {
 .sidebar-account {
   width: 100%;
   border-radius: 10px;
-  padding: 10px;
+  padding: 12px 14px;
+  gap: 14px;
+  border-color: transparent;
+  background: transparent;
+  color: #ffffff;
+}
+.sidebar-account:hover,
+.sidebar-account[aria-current='page'] {
+  border-color: transparent;
+  background: #ffffff14;
+}
+.sidebar-account:focus-visible {
+  outline-color: #ffffff;
+}
+.sidebar-account .user-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.sidebar-account .user-details strong {
+  color: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.sidebar-account .user-details small {
+  color: #dbeafe;
+  margin-top: 3px;
 }
 .sidebar-account .user-details {
   min-width: 0;

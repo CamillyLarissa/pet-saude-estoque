@@ -846,6 +846,7 @@ function App() {
           <button
             type="button"
             className="sidebar-account"
+            aria-current={page === 'Usuários' ? 'page' : undefined}
             onClick={() => navigate('Usuários')}
             aria-label={displayName}
             title="Minha conta"
