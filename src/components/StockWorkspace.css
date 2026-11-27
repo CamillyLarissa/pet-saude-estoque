@@ -97,6 +97,77 @@
 .stock-dashboard .recent-movements {
   list-style: none;
   padding: 0;
+  margin: 0;
+}
+.stock-dashboard .recent-movements li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding-block: 14px;
+}
+.stock-dashboard .recent-movements li + li {
+  border-top: 1px solid var(--line);
+}
+.stock-dashboard .recent-movements li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stock-dashboard .recent-movements small {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.stock-dashboard .recent-movement-kind {
+  margin: 0;
+}
+.stock-dashboard .recent-movement-quantity {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.stock-dashboard .workspace-history .panel-title {
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.stock-dashboard .workspace-history .panel-title h2 {
+  margin: 0;
+}
+.stock-dashboard .workspace-history .text-button {
+  font-weight: 400;
+}
+.stock-dashboard .report-chart-bars {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0 0;
+  display: grid;
+  gap: 16px;
+}
+.stock-dashboard .report-chart-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  font-size: 0.875rem;
+}
+.stock-dashboard .report-chart-bars li > span:first-child {
+  overflow-wrap: anywhere;
+}
+.stock-dashboard .report-chart-bars li > span:nth-child(2) {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.stock-dashboard .report-chart-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.stock-dashboard .report-chart-track > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
 .recent-movement-kind {
   color: var(--muted);
