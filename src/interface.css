@@ -1072,6 +1072,13 @@ dialog.modal::backdrop {
   display: grid;
   gap: 4px;
 }
+.catalog-settings .catalog-list-heading h3,
+.catalog-settings .catalog-option-name strong,
+.catalog-settings button.primary,
+.catalog-settings button.secondary,
+.catalog-settings button.text-button {
+  font-weight: 400;
+}
 .recent-movement-kind {
   margin-inline: 8px;
 }
