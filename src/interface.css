@@ -1285,6 +1285,9 @@ dialog.modal::backdrop {
 .alerts-state[data-state='aberto']::before {
   background: var(--accent);
 }
+.alerts-state[data-state='reconhecido']::before {
+  background: var(--success);
+}
 .alerts-history summary {
   display: inline-flex;
   align-items: center;
