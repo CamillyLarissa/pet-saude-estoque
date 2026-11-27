@@ -148,83 +148,86 @@ export function UsageTour({
   };
 
   return createPortal(
-    <section
-      ref={panel}
-      className="panel usage-tour"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Tutorial interativo"
-      style={position && { left: position.left, top: position.top }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose();
-        }
-        if (event.key === 'Tab') {
-          const buttons =
-            event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
-          const first = buttons[0];
-          const last = buttons[buttons.length - 1];
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
+    <>
+      <div className="usage-tour-backdrop" aria-hidden="true" />
+      <section
+        ref={panel}
+        className="panel usage-tour"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tutorial interativo"
+        style={position && { left: position.left, top: position.top }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onClose();
           }
-        }
-      }}
-    >
-      {position?.target && (
-        <>
-          <div
-            className="usage-tour-highlight"
-            aria-hidden="true"
-            style={{
-              left: position.target.left,
-              top: position.target.top,
-              width: position.target.width,
-              height: position.target.height,
-            }}
-          />
-          <div
-            className="usage-tour-arrow"
-            aria-hidden="true"
-            data-above={position.above}
-            style={{ left: position.arrow }}
-          />
-        </>
-      )}
-      <div className="usage-tour-header">
-        <span className="help-text">
-          Etapa {index + 1} de {steps.length}
-        </span>
-        <button ref={close} type="button" className="text-button" onClick={onClose}>
-          Sair do tutorial
-        </button>
-      </div>
-      <div aria-live="polite" aria-atomic="true">
-        <h2>{step.title}</h2>
-        <p>{step.text}</p>
-      </div>
-      <div className="usage-guide-actions">
-        <button
-          type="button"
-          className="secondary"
-          disabled={index === 0}
-          onClick={() => goTo(index - 1)}
-        >
-          Voltar
-        </button>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => (index === steps.length - 1 ? onClose() : goTo(index + 1))}
-        >
-          {index === steps.length - 1 ? 'Concluir' : 'Próxima etapa'}
-        </button>
-      </div>
-    </section>,
+          if (event.key === 'Tab') {
+            const buttons =
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        }}
+      >
+        {position?.target && (
+          <>
+            <div
+              className="usage-tour-highlight"
+              aria-hidden="true"
+              style={{
+                left: position.target.left,
+                top: position.target.top,
+                width: position.target.width,
+                height: position.target.height,
+              }}
+            />
+            <div
+              className="usage-tour-arrow"
+              aria-hidden="true"
+              data-above={position.above}
+              style={{ left: position.arrow }}
+            />
+          </>
+        )}
+        <div className="usage-tour-header">
+          <span className="help-text">
+            Etapa {index + 1} de {steps.length}
+          </span>
+          <button ref={close} type="button" className="text-button" onClick={onClose}>
+            Sair do tutorial
+          </button>
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          <h2>{step.title}</h2>
+          <p>{step.text}</p>
+        </div>
+        <div className="usage-guide-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={index === 0}
+            onClick={() => goTo(index - 1)}
+          >
+            Voltar
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => (index === steps.length - 1 ? onClose() : goTo(index + 1))}
+          >
+            {index === steps.length - 1 ? 'Concluir' : 'Próxima etapa'}
+          </button>
+        </div>
+      </section>
+    </>,
     document.body,
   );
 }
