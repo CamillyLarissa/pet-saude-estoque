@@ -938,6 +938,19 @@ dialog.modal::backdrop {
 }
 
 /* Current application controls share the institutional component styles. */
+.home-page .stock-dashboard h2,
+.home-page .stock-dashboard h3,
+.home-page .stock-dashboard strong,
+.home-page .stock-dashboard b {
+  font-weight: 400;
+}
+.home-page .stock-dashboard-card {
+  background: transparent;
+  box-shadow: none;
+}
+.home-page .stock-dashboard-card:hover {
+  background: var(--soft);
+}
 .history-filters {
   display: grid;
   grid-template-columns: repeat(4, minmax(140px, 175px));
