@@ -80,7 +80,8 @@ export function AlertsPage({
     [health, setHealth] = useState('Ainda não verificado.');
   const load = useCallback(async () => {
     const ev = await alertsService.events();
-    setEvents(ev.data || []);
+    if (ev.error) notify('Não foi possível carregar o histórico de alertas. Tente novamente.');
+    else setEvents(ev.data || []);
     if (!admin) return;
     const [a, b, c, d] = await Promise.all([
       alertsService.recipients(),
@@ -286,7 +287,8 @@ export function AlertsPage({
               <h2 id="alerts-guide-title">Como funcionam os alertas</h2>
             </div>
             <p className="muted">
-              Use esta lista para identificar o que precisa de atenção e abrir a ação correspondente.
+              Use esta lista para identificar o que precisa de atenção e abrir a ação
+              correspondente.
             </p>
             <h3>1. Escolha o que deseja acompanhar</h3>
             <p>

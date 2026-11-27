@@ -1,6 +1,7 @@
+import { readPages } from '../../lib/readPages';
 import { supabase } from '../../lib/client';
 export type Alert = {
-  insumo_id: string|null;
+  insumo_id: string | null;
   lote_id: string | null;
   id: string;
   tipo: string;
@@ -39,18 +40,23 @@ export type Settings = {
 };
 export const alertsService = {
   async events() {
-    return supabase
-      .from('notificacao_eventos')
-      .select('id,notificacao_id,estado,severidade,descricao,criado_em')
-      .order('id', { ascending: false })
-      .limit(200);
+    return readPages((from, to) =>
+      supabase
+        .from('notificacao_eventos')
+        .select('id,notificacao_id,estado,severidade,descricao,criado_em')
+        .order('id', { ascending: false })
+        .range(from, to),
+    );
   },
   async list() {
-    return supabase
-      .from('notificacoes')
-      .select('*')
-      .order('atualizado_em', { ascending: false })
-      .limit(200);
+    return readPages((from, to) =>
+      supabase
+        .from('notificacoes')
+        .select('*')
+        .order('atualizado_em', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+    );
   },
   async evaluate() {
     return supabase.rpc('avaliar_alertas');
@@ -68,20 +74,26 @@ export const alertsService = {
     return supabase.from('alerta_destinatarios').select('*').order('email');
   },
   async mails() {
-    return supabase
-      .from('email_fila')
-      .select(
-        'id,alerta_id,destinatario,demonstracao,estado,tentativas,ultimo_erro,provedor_id,criado_em',
-      )
-      .order('criado_em', { ascending: false })
-      .limit(100);
+    return readPages((from, to) =>
+      supabase
+        .from('email_fila')
+        .select(
+          'id,alerta_id,destinatario,demonstracao,estado,tentativas,ultimo_erro,provedor_id,criado_em',
+        )
+        .order('criado_em', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+    );
   },
   async attempts() {
-    return supabase
-      .from('email_tentativas')
-      .select('*')
-      .order('criado_em', { ascending: false })
-      .limit(100);
+    return readPages((from, to) =>
+      supabase
+        .from('email_tentativas')
+        .select('*')
+        .order('criado_em', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+    );
   },
   async queueDemo(id: string, email: string) {
     return supabase.rpc('enfileirar_demo', { p_alerta: id, p_email: email });

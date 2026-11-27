@@ -1,5 +1,6 @@
+import { readPages } from './readPages';
 import { supabase } from './client';
-import type { ItemInput, Item, Lot } from '../domain/types';
+import type { ItemInput, Item, Lot, Movement } from '../domain/types';
 async function listAll<T>(
   table: string,
   order: string,
@@ -31,11 +32,14 @@ export const inventory = {
     return listAll<Item>('insumos', 'nome');
   },
   async listMovements() {
-    return supabase
-      .from('movimentacoes')
-      .select('*, movimentacao_lotes(lote_id, quantidade)')
-      .order('criado_em', { ascending: false })
-      .limit(300);
+    return readPages<Movement>((from, to) =>
+      supabase
+        .from('movimentacoes')
+        .select('*, movimentacao_lotes(lote_id, quantidade)')
+        .order('criado_em', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+    );
   },
   async listLots() {
     return listAll<Lot>('lotes', 'validade');

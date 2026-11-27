@@ -19,8 +19,13 @@ export function useAlerts(enabled: boolean) {
       if (result.error) throw result.error;
       setAlerts(result.data || []);
       setError('');
-    } catch {
-      if (request === generation.current) setError('Não foi possível atualizar as notificações.');
+    } catch (error) {
+      if (request === generation.current)
+        setError(
+          error && typeof error === 'object' && 'message' in error
+            ? String(error.message)
+            : 'Não foi possível atualizar as notificações.',
+        );
     }
   }, [enabled]);
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { readPages } from '../lib/readPages';
 import { Pagination } from './Pagination';
 import { MIN_PAGE_SIZE } from '../lib/usePageSize';
 import { useEffect, useRef, useState } from 'react';
@@ -101,6 +102,9 @@ export function MaterialDetailsDialog({
   }, [showAdjustment]);
   const [section, setSection] = useState<MaterialSection>(initialSection);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [requestPage, setRequestPage] = useState(1);
+  const requestPages = Math.max(1, Math.ceil(requests.length / 5));
+  const currentRequestPage = Math.min(requestPage, requestPages);
   const [usage, setUsage] = useState<{
     days: number;
     daily: number;
@@ -126,15 +130,19 @@ export function MaterialDetailsDialog({
     if (section !== 'reposicao') return;
     let active = true;
     setLoading(true);
+    setRequestPage(1);
     setFailed(false);
     void (async () => {
       try {
-        const result = await supabase
-          .from('reposicoes')
-          .select('*')
-          .eq('insumo_id', item.id)
-          .order('criado_em', { ascending: false })
-          .limit(10);
+        const result = await readPages<Request>((from, to) =>
+          supabase
+            .from('reposicoes')
+            .select('*')
+            .eq('insumo_id', item.id)
+            .order('criado_em', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to),
+        );
         if (active) {
           setFailed(Boolean(result.error));
           setRequests(result.error ? [] : result.data || []);
@@ -489,7 +497,7 @@ export function MaterialDetailsDialog({
                     {usageLoading ? 'Consultando consumo…' : 'Consumo e cobertura indisponíveis.'}
                   </p>
                 ))}
-              <h3>Solicitações recentes</h3>
+              <h3>Histórico de solicitações</h3>
               {loading ? (
                 <p role="status">Consultando solicitações…</p>
               ) : failed ? (
@@ -499,31 +507,40 @@ export function MaterialDetailsDialog({
                 </p>
               ) : requests.length ? (
                 <ul className="material-detail-list">
-                  {requests.map((request) => (
-                    <li key={request.id}>
-                      <div className="material-detail-row">
-                        <strong>
-                          {request.quantidade} {item.unidade}
-                        </strong>
-                        <span>
-                          {request.quantidade_recebida === request.quantidade
-                            ? 'Recebido'
-                            : requestLabels[request.status] || request.status}
-                        </span>
-                      </div>
-                      {Boolean(request.quantidade_recebida) && (
-                        <p className="help-text">
-                          {request.quantidade_recebida} de {request.quantidade} recebidos
-                        </p>
-                      )}
-                      <p>{request.providencia}</p>
-                      <p className="help-text">Prazo: {dateLabel(request.prazo)}</p>
-                      {request.observacao && <p className="help-text">{request.observacao}</p>}
-                    </li>
-                  ))}
+                  {requests
+                    .slice((currentRequestPage - 1) * 5, currentRequestPage * 5)
+                    .map((request) => (
+                      <li key={request.id}>
+                        <div className="material-detail-row">
+                          <strong>
+                            {request.quantidade} {item.unidade}
+                          </strong>
+                          <span>
+                            {request.quantidade_recebida === request.quantidade
+                              ? 'Recebido'
+                              : requestLabels[request.status] || request.status}
+                          </span>
+                        </div>
+                        {Boolean(request.quantidade_recebida) && (
+                          <p className="help-text">
+                            {request.quantidade_recebida} de {request.quantidade} recebidos
+                          </p>
+                        )}
+                        <p>{request.providencia}</p>
+                        <p className="help-text">Prazo: {dateLabel(request.prazo)}</p>
+                        {request.observacao && <p className="help-text">{request.observacao}</p>}
+                      </li>
+                    ))}
                 </ul>
               ) : (
                 <p className="material-detail-empty">Nenhuma solicitação registrada.</p>
+              )}
+              {requestPages > 1 && (
+                <Pagination
+                  current={currentRequestPage}
+                  total={requestPages}
+                  onChange={setRequestPage}
+                />
               )}
             </section>
           )}

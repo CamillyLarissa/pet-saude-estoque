@@ -72,7 +72,8 @@ const MENU: [Page, typeof LayoutDashboard][] = [
   ['Configurações', Settings],
   ['Guia de uso', BookOpen],
 ];
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const errorMessage = (error: unknown) =>
+  error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
 function App() {
   // Acesso, navegação e dados carregados.
   const [session, setSession] = useState<boolean | null>(null);
@@ -1505,7 +1506,7 @@ function App() {
                   <h3>Nenhuma movimentação registrada</h3>
                   <p>
                     {historyItem
-                      ? 'Nenhum registro recente para este material.'
+                      ? 'Nenhum registro para este material nos filtros selecionados.'
                       : 'Registre uma entrada ou saída para acompanhar o histórico aqui.'}
                   </p>
                 </div>
