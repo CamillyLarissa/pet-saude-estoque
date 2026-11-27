@@ -959,9 +959,12 @@ function App() {
               event.currentTarget.open = false;
             }}
           >
-            <summary className="primary">
+            <summary className="primary" aria-label="Registrar movimentação">
               <Plus size={19} aria-hidden="true" />
-              Registrar movimentação
+              <span className="movement-label-full">Registrar movimentação</span>
+              <span className="movement-label-compact" aria-hidden="true">
+                Movimentar
+              </span>
             </summary>
             <div className="movement-menu-options">
               {(['entrada', 'saida'] as const).map((type) => (
